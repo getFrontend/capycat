@@ -9,4 +9,5 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=assets/capycat.rc");
     println!("cargo:rerun-if-changed=assets/capycat.ico");
+    println!("cargo:rerun-if-changed=assets/capycat.manifest");
 }

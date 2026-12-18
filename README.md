@@ -29,7 +29,7 @@
 
 CapyCat реагує на **факт натискання** клавіші, а не на символи. Програма не записує, не зберігає і не надсилає нічого з того, що ви друкуєте, і не має мережевого коду. Для цього використовується Windows Raw Input, а не хук.
 
-- **Паролі.** Фоновий потік питає Windows (UI Automation `IsPassword` і стиль `ES_PASSWORD`), чи має фокус поле пароля. Поки так, усі натискання відкидаються ще до тваринки й лічильників. Запит робиться лише під час набору або коли змінюється вікно з фокусом, і тільки прапорець «пароль чи ні», без жодного тексту. Перші 1–2 натискання у щойно відкритому полі ще можуть встигнути анімуватися, але й вони ніде не зберігаються. Вимкнути можна в меню.
+- **Паролі.** Фоновий потік питає Windows через стандартний API доступності (UI Automation `IsPassword`), чи має фокус поле пароля. Чужих вікон програма напряму не чіпає. Поки так, усі натискання відкидаються ще до тваринки й лічильників. Запит робиться лише під час набору або коли змінюється активне вікно, і тільки прапорець «пароль чи ні», без жодного тексту. Перші 1–2 натискання у щойно відкритому полі ще можуть встигнути анімуватися, але й вони ніде не зберігаються. Вимкнути можна в меню.
 - **Файли.** `%APPDATA%\CapyCat\config.ini` (налаштування) і `stats.ini` (лише лічильники: кількість натискань, швидкість, серія днів).
 
 ## Збірка
@@ -93,7 +93,7 @@ The idea is inspired by the open-source [KuroCat](https://github.com/qianyiai/Ku
 
 ### Privacy
 
-CapyCat reacts to the **fact that a key was pressed**, not to characters. Nothing you type is recorded, stored or sent anywhere, and there is no networking code. Input comes from Windows Raw Input, not from a keyboard hook. A background thread asks Windows only whether the focused control is a password field (UI Automation `IsPassword`, `ES_PASSWORD`); while it is, key events are dropped before they reach the pet or the counters. Settings live in `%APPDATA%\CapyCat\config.ini`, counters in `stats.ini`.
+CapyCat reacts to the **fact that a key was pressed**, not to characters. Nothing you type is recorded, stored or sent anywhere, and there is no networking code. Input comes from Windows Raw Input, not from a keyboard hook. A background thread asks Windows only whether the focused control is a password field (the UI Automation accessibility API, `IsPassword`), without touching other programs' windows directly; while it is, key events are dropped before they reach the pet or the counters. Settings live in `%APPDATA%\CapyCat\config.ini`, counters in `stats.ini`.
 
 ### Build
 
