@@ -31,7 +31,7 @@
 
 ### Настрої та емоції
 
-Капі й Мурко в різних ситуаціях. Верхній ряд: спокій, радість від погладжування, зосередженість і швидкий друк, сон. Нижній ряд: здивування від Caps Lock, хвилювання після Backspace, зосередженість із язичком, поле пароля.
+Капі й Мурко в різних ситуаціях. Угорі Капі: спокій, радість від погладжування, зосередженість на швидкому друці, сон. Унизу Мурко: здивування від Caps Lock, хвилювання після Backspace, зосередженість із язичком, поле пароля.
 
 ![Капі й Мурко в різних станах](docs/moods.png)
 
@@ -107,7 +107,7 @@ Grab `CapyCat.zip` from [Releases](https://github.com/getFrontend/capycat/releas
 
 #### Moods and emotions
 
-Kapi and Murko in different situations. Top row: calm, happy after petting, focused fast typing, asleep. Bottom row: startled by Caps Lock, worried after Backspace, focused with the tongue out, password field.
+Kapi and Murko in different situations. Top row, Kapi: calm, happy after petting, focused on fast typing, asleep. Bottom row, Murko: startled by Caps Lock, worried after Backspace, focused with the tongue out, password field.
 
 ![Kapi and Murko in different moods](docs/moods.png)
 
