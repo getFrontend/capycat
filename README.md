@@ -11,10 +11,13 @@
 ## Можливості
 
 - Прозоре вікно поверх усіх вікон: клікати можна лише по самій тваринці, усе навколо «наскрізне».
-- Реалістична клавіатура в перспективі (розкладка 60%), повернута до тваринки. Лапа з того боку, де клавіша, натискає її, а клавіша підсвічується й просідає.
+- Реалістична клавіатура в перспективі (розкладка 60%), повернута до тваринки. Лапа з того боку, де клавіша, натискає її, а клавіша підсвічується.
 - Реакції на окремі клавіші: Enter залишає слід лапки, Ctrl+S приносить «Збережено!», серія Backspace — підтримку, а Caps Lock — круглі очі та «ЧОМУ МИ КРИЧИМО?».
 - Швидкість друку (зн/хв) на бортику клавіатури, статистика дня, рекорд швидкості та серія днів поспіль (меню «Статистика…»).
 - Поле пароля: тваринка закриває очі лапками, а натискання не рахуються й не анімуються.
+- Об'ємний вигляд: м'яке світло зліва згори, тіні від голови й лап, відблиски в очах, рум'янець, пухнасті щічки й пасма шерсті.
+- Настрій і емоції: брови, повіки, рот і вуха змінюються. На швидкому друці тваринка зосереджується й висовує язичок, а на дуже швидкому з'являється крапля поту. Після серії Backspace вона хвилюється, а після довгої сесії втомлюється.
+- Жвавість: дихання й пружне підстрибування на кожну клавішу, хвіст котика рухається хвилею, мандаринка на голові Капі гойдається. Від погладжування летять сердечка, від рекорду зірочки, а уві сні «Z».
 - Очі стежать за курсором, а під час друку дивляться на клавіатуру.
 - Дрімає через 2 хвилини без активності, прокидається від першої ж клавіші.
 - Репліки у бульбашках українською (з правильними відмінками: 1 клавішу, 2 клавіші, 5 клавіш), нагадування про перерву.
@@ -52,7 +55,7 @@ cargo run --example preview  # PNG-прев'ю поз без Windows (папка
 | `src/stats.rs` | Лічильники: сьогодні, рекорд швидкості, серія днів |
 | `src/win/` | Оболонка Windows: прозоре вікно (`UpdateLayeredWindow`), Raw Input, трей, меню, захист паролів |
 
-Чому так швидко: без WebView і без GPU; кадри малюються лише під час анімації (60 к/с), у спокої таймер тікає 12 разів на секунду і перемальовує тільки тоді, коли щось справді змінилось. Усе працює в одному потоці.
+Чому так швидко: без WebView і без GPU; кадри малюються лише під час анімації (60 к/с), у спокої таймер тікає 12 разів на секунду і перемальовує тільки тоді, коли щось справді змінилось. Клавіатура з 60 клавішами малюється один раз і кешується, а в кожному кадрі перемальовуються лише підсвічені клавіші. Графіка й вікно працюють в одному потоці, а перевірка полів пароля працює в окремому легкому потоці.
 
 ## Дорожня карта
 
@@ -74,10 +77,13 @@ The idea is inspired by the open-source [KuroCat](https://github.com/qianyiai/Ku
 ### Features
 
 - Transparent always-on-top window; only the animal itself is clickable, everything around it is click-through.
-- A realistic perspective keyboard (60% layout) facing the pet; the paw on the key's side presses it, keys light up and sink.
+- A realistic perspective keyboard (60% layout) facing the pet; the paw on the key's side presses it and the key lights up.
 - Key reactions: Enter leaves a paw print, Ctrl+S gets "Saved!", a run of Backspace gets comfort, Caps Lock gets wide eyes.
 - Live typing speed on the keyboard's front lip, daily stats, speed record and day streak ("Статистика…" menu).
 - Password fields: the pet covers its eyes, keystrokes are neither counted nor animated.
+- Soft volume: light from the upper left, shadows from the head and paws, glossy eyes, blush, fluffy cheeks and tufts of fur.
+- Moods: brows, lids, mouth and ears change. Fast typing makes the pet focused with the tongue out, very fast typing adds a sweat drop. A run of Backspace makes it worried, and a long session makes it tired.
+- Liveliness: breathing and a springy bounce on every key, a wave running along the cat's tail, a wobbling tangerine. Petting releases hearts, records release stars, and sleep shows a "Z".
 - Eyes follow the cursor, and look at the keyboard while you type.
 - Falls asleep after 2 minutes of inactivity, wakes up on the first key.
 - Ukrainian speech bubbles with correct plural forms, break reminders.
@@ -103,7 +109,7 @@ CI builds a single self-contained `capycat.exe` of roughly 0.7 MB (`.github/work
 
 ### Architecture
 
-`pet.rs` is an OS-independent brain (state machine, poses, timers). `art.rs` draws everything as vector paths with `tiny-skia`, so there are no sprite sheets. `win/` is a thin Windows shell: a per-pixel-alpha layered window, Raw Input, tray and menu. No WebView, no GPU, one thread; frames are drawn only while something animates.
+`pet.rs` is an OS-independent brain (state machine, poses, timers). `art.rs` draws everything as vector paths with `tiny-skia`, so there are no sprite sheets. `win/` is a thin Windows shell: a per-pixel-alpha layered window, Raw Input, tray and menu. No WebView, no GPU; frames are drawn only while something animates, and the 60-key keyboard is drawn once and cached. Drawing runs on one thread, with a small extra thread for the password-field check.
 
 ### License
 
