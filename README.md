@@ -11,7 +11,10 @@
 ## Можливості
 
 - Прозоре вікно поверх усіх вікон: клікати можна лише по самій тваринці, усе навколо «наскрізне».
-- Реакція на клавіші: ліва лапа б'є по лівій половині клавіатури, права по правій, клавіші підсвічуються.
+- Реалістична клавіатура в перспективі (розкладка 60%), повернута до тваринки. Лапа з того боку, де клавіша, натискає її, а клавіша підсвічується й просідає.
+- Реакції на окремі клавіші: Enter залишає слід лапки, Ctrl+S приносить «Збережено!», серія Backspace — підтримку, а Caps Lock — круглі очі та «ЧОМУ МИ КРИЧИМО?».
+- Швидкість друку (зн/хв) на бортику клавіатури, статистика дня, рекорд швидкості та серія днів поспіль (меню «Статистика…»).
+- Поле пароля: тваринка закриває очі лапками, а натискання не рахуються й не анімуються.
 - Очі стежать за курсором, а під час друку дивляться на клавіатуру.
 - Дрімає через 2 хвилини без активності, прокидається від першої ж клавіші.
 - Репліки у бульбашках українською (з правильними відмінками: 1 клавішу, 2 клавіші, 5 клавіш), нагадування про перерву.
@@ -21,7 +24,10 @@
 
 ## Приватність
 
-CapyCat реагує на **факт натискання** клавіші, а не на символи. Програма не записує, не зберігає і не надсилає нічого з того, що ви друкуєте, і не має мережевого коду. Для цього використовується Windows Raw Input, а не хук. Налаштування (розмір, позиція, вибір тваринки) лежать у `%APPDATA%\CapyCat\config.ini`.
+CapyCat реагує на **факт натискання** клавіші, а не на символи. Програма не записує, не зберігає і не надсилає нічого з того, що ви друкуєте, і не має мережевого коду. Для цього використовується Windows Raw Input, а не хук.
+
+- **Паролі.** Фоновий потік питає Windows (UI Automation `IsPassword` і стиль `ES_PASSWORD`), чи має фокус поле пароля. Поки так, усі натискання відкидаються ще до тваринки й лічильників. Запит робиться лише під час набору або коли змінюється вікно з фокусом, і тільки прапорець «пароль чи ні», без жодного тексту. Перші 1–2 натискання у щойно відкритому полі ще можуть встигнути анімуватися, але й вони ніде не зберігаються. Вимкнути можна в меню.
+- **Файли.** `%APPDATA%\CapyCat\config.ini` (налаштування) і `stats.ini` (лише лічильники: кількість натискань, швидкість, серія днів).
 
 ## Збірка
 
@@ -43,13 +49,13 @@ cargo run --example preview  # PNG-прев'ю поз без Windows (папка
 | `src/art.rs` | Уся графіка малюється векторними контурами через `tiny-skia`. Жодних спрайтів чи зображень |
 | `src/i18n.rs` | Український текст і правила множини |
 | `src/config.rs` | Невеликий файл налаштувань `ключ=значення` |
-| `src/win/` | Оболонка Windows: прозоре вікно (`UpdateLayeredWindow`), Raw Input, трей, меню |
+| `src/stats.rs` | Лічильники: сьогодні, рекорд швидкості, серія днів |
+| `src/win/` | Оболонка Windows: прозоре вікно (`UpdateLayeredWindow`), Raw Input, трей, меню, захист паролів |
 
 Чому так швидко: без WebView і без GPU; кадри малюються лише під час анімації (60 к/с), у спокої таймер тікає 12 разів на секунду і перемальовує тільки тоді, коли щось справді змінилось. Усе працює в одному потоці.
 
 ## Дорожня карта
 
-- Виявлення полів пароля через UI Automation (котик закриває очі).
 - Звуки, окреме вікно налаштувань, нові тваринки та аксесуари (вишиванка, віночок).
 - Автооновлення та підписаний інсталятор.
 
@@ -68,7 +74,10 @@ The idea is inspired by the open-source [KuroCat](https://github.com/qianyiai/Ku
 ### Features
 
 - Transparent always-on-top window; only the animal itself is clickable, everything around it is click-through.
-- Keystroke reactions: the left paw hits the left half of the keyboard, the right paw the right half, keys light up.
+- A realistic perspective keyboard (60% layout) facing the pet; the paw on the key's side presses it, keys light up and sink.
+- Key reactions: Enter leaves a paw print, Ctrl+S gets "Saved!", a run of Backspace gets comfort, Caps Lock gets wide eyes.
+- Live typing speed on the keyboard's front lip, daily stats, speed record and day streak ("Статистика…" menu).
+- Password fields: the pet covers its eyes, keystrokes are neither counted nor animated.
 - Eyes follow the cursor, and look at the keyboard while you type.
 - Falls asleep after 2 minutes of inactivity, wakes up on the first key.
 - Ukrainian speech bubbles with correct plural forms, break reminders.
@@ -78,7 +87,7 @@ The idea is inspired by the open-source [KuroCat](https://github.com/qianyiai/Ku
 
 ### Privacy
 
-CapyCat reacts to the **fact that a key was pressed**, not to characters. Nothing you type is recorded, stored or sent anywhere, and there is no networking code. Input comes from Windows Raw Input, not from a keyboard hook. Settings live in `%APPDATA%\CapyCat\config.ini`.
+CapyCat reacts to the **fact that a key was pressed**, not to characters. Nothing you type is recorded, stored or sent anywhere, and there is no networking code. Input comes from Windows Raw Input, not from a keyboard hook. A background thread asks Windows only whether the focused control is a password field (UI Automation `IsPassword`, `ES_PASSWORD`); while it is, key events are dropped before they reach the pet or the counters. Settings live in `%APPDATA%\CapyCat\config.ini`, counters in `stats.ini`.
 
 ### Build
 
