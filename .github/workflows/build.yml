@@ -58,16 +58,16 @@ jobs:
             cargo build --release --target "$t" 2>&1 | tee -a build.log
           done
           mkdir -p pkg
-          lipo -create -output pkg/capycat \
+          lipo -create -output pkg/capycat-universal \
             target/aarch64-apple-darwin/release/capycat \
             target/x86_64-apple-darwin/release/capycat
-          lipo -info pkg/capycat
+          lipo -info pkg/capycat-universal
       - name: Bundle CapyCat.app
         shell: bash
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           mkdir -p pkg/CapyCat
-          sh macos/bundle.sh pkg/capycat "$VERSION" pkg/CapyCat
+          sh -x macos/bundle.sh pkg/capycat-universal "$VERSION" pkg/CapyCat 2>&1 | tee bundle.log
           cp dist/macos/*.txt pkg/CapyCat/
           ditto -c -k --keepParent pkg/CapyCat CapyCat-macOS.zip
           ls -la CapyCat-macOS.zip
@@ -89,9 +89,15 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          for f in test.log build.log run.log; do
+          for f in test.log build.log; do
             [ -f "$f" ] || continue
-            grep -E "^(error|warning: unused)|panicked|FAILED|failed" "$f" | head -20 | while IFS= read -r line; do
+            grep -E "^error|panicked|FAILED" "$f" | head -20 | while IFS= read -r line; do
+              echo "::error title=$f::$line"
+            done
+          done
+          for f in bundle.log run.log; do
+            [ -f "$f" ] || continue
+            tail -n 15 "$f" | while IFS= read -r line; do
               echo "::error title=$f::$line"
             done
           done
