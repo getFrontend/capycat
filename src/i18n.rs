@@ -26,12 +26,22 @@ pub const MENU_ABOUT: &str = "Про CapyCat…";
 pub const MENU_QUIT: &str = "Вийти";
 
 pub const ABOUT_TITLE: &str = "Про CapyCat";
-pub const ABOUT_TEXT: &str = "CapyCat — крихітний український друкарський улюбленець.\n\n\
+pub const REPO_URL: &str = "https://github.com/getFrontend/capycat";
+
+/// Text of the "About" box. It ends with a question: "Yes" opens the
+/// project page in the browser.
+pub fn about_text() -> String {
+    format!(
+        "CapyCat {version} — крихітний український друкарський улюбленець.\n\n\
 Капібара Капі та рудий котик Мурко стежать за вашим набором, але ніколи не \
 записують і не надсилають, що саме ви друкуєте: лічильник бачить лише факт \
 натискання клавіші.\n\n\
-Лівою кнопкою можна погладити й перетягнути, правою — відкрити меню.\n\
-Код відкритий (MIT).";
+Лівою кнопкою можна погладити й перетягнути, правою — відкрити меню.\n\n\
+Відкритий код (MIT): {REPO_URL}\n\n\
+Відкрити сторінку проєкту на GitHub?",
+        version = env!("CARGO_PKG_VERSION"),
+    )
+}
 
 /// Tray tooltip, e.g. "CapyCat — сьогодні 1 234 клавіші".
 pub fn tooltip(today_keys: u64, paused: bool) -> String {
@@ -257,5 +267,12 @@ mod tests {
         assert_eq!(group_thousands(7), "7");
         assert_eq!(group_thousands(1000), "1\u{202F}000");
         assert_eq!(group_thousands(1234567), "1\u{202F}234\u{202F}567");
+    }
+
+    #[test]
+    fn about_links_to_the_repository() {
+        let text = about_text();
+        assert!(text.contains(REPO_URL));
+        assert!(text.contains(env!("CARGO_PKG_VERSION")));
     }
 }

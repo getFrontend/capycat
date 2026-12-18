@@ -897,14 +897,26 @@ impl App {
                 return;
             }
             ID_ABOUT => {
-                let text = wide(i18n::ABOUT_TEXT);
+                let text = wide(&i18n::about_text());
                 let title = wide(i18n::ABOUT_TITLE);
-                MessageBoxW(
+                let answer = MessageBoxW(
                     self.ctl_hwnd,
                     text.as_ptr(),
                     title.as_ptr(),
-                    MB_OK | MB_ICONINFORMATION | MB_TOPMOST,
+                    MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST,
                 );
+                if answer == IDYES {
+                    let verb = wide("open");
+                    let url = wide(i18n::REPO_URL);
+                    ShellExecuteW(
+                        null_mut(),
+                        verb.as_ptr(),
+                        url.as_ptr(),
+                        null(),
+                        null(),
+                        SW_SHOWNORMAL,
+                    );
+                }
                 return;
             }
             ID_QUIT => {
