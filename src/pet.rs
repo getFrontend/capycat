@@ -15,28 +15,56 @@ pub enum Species {
 // ---------------------------------------------------------------------------
 
 pub const CANVAS_W: f32 = 280.0;
-pub const CANVAS_H: f32 = 314.0;
+pub const CANVAS_H: f32 = 313.0;
 /// Head centre in logical canvas coordinates (used for eye tracking).
 pub const HEAD_CX: f32 = 140.0;
 pub const HEAD_CY: f32 = 158.0;
 
-pub const KB_X: f32 = 40.0;
-pub const KB_Y: f32 = 254.0;
-pub const KB_W: f32 = 200.0;
-pub const KB_H: f32 = 58.0;
-pub const KEY_W: f32 = 15.0;
-pub const KEY_H: f32 = 9.0;
-pub const KEY_PITCH: f32 = 18.0;
-pub const ROW_PITCH: f32 = 11.5;
-pub const ROW_X0: [f32; 3] = [46.0, 55.0, 64.0];
-pub const ROW_Y0: f32 = 261.0;
-pub const SPACE_ROW: u8 = 3;
-pub const SPACE_X: f32 = 90.0;
-pub const SPACE_W: f32 = 100.0;
+// The keyboard lies on the desk in front of the pet and faces the pet, like a
+// real one would: the space bar is next to the pet's paws, the number row is
+// nearest to the viewer. It is drawn in perspective: the far edge (next to the
+// pet) is narrower than the near edge.
 
-pub const PAW_REST: [(f32, f32); 2] = [(106.0, 240.0), (174.0, 240.0)];
+/// Far (pet side) edge of the keyboard deck.
+pub const KB_Y: f32 = 246.0;
+/// Depth of the deck on screen.
+pub const KB_D: f32 = 57.0;
+/// Thickness of the front lip below the deck.
+pub const KB_LIP: f32 = 8.0;
+pub const KB_W_FAR: f32 = 188.0;
+pub const KB_W_NEAR: f32 = 224.0;
+/// Padding between the deck edge and the keys, in deck fractions.
+pub const KB_PAD_U: f32 = 0.035;
+pub const KB_PAD_V: f32 = 0.07;
 
-const ROWS: [&str; 3] = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+pub const PAW_REST: [(f32, f32); 2] = [(106.0, 236.0), (174.0, 236.0)];
+
+/// Key widths in standard key units for a compact 60% layout, from the
+/// number row (row 0) down to the space bar row (row 4). Each row is 15 units.
+pub const KB_ROWS: [&[f32]; 5] = [
+    &[
+        1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.0,
+    ],
+    &[
+        1.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.5,
+    ],
+    &[
+        1.75, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.25,
+    ],
+    &[2.25, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 2.75],
+    &[1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25, 1.25],
+];
+pub const KB_UNITS: f32 = 15.0;
+pub const SPACE_ROW: u8 = 4;
+pub const SPACE_IDX: u8 = 3;
+
+/// Projects a point of the deck to the canvas. `u` runs 0..1 from the left
+/// edge to the right edge *as the viewer sees it*, `v` from the far edge
+/// (next to the pet) to the near edge.
+pub fn kb_point(u: f32, v: f32) -> (f32, f32) {
+    let w = KB_W_FAR + (KB_W_NEAR - KB_W_FAR) * v;
+    (HEAD_CX + (u - 0.5) * w, KB_Y + v * KB_D)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct KeyCell {
@@ -45,67 +73,83 @@ pub struct KeyCell {
 }
 
 impl KeyCell {
-    /// Left hand types the left half of the keyboard.
-    pub fn is_left(self) -> bool {
-        self.row != SPACE_ROW && self.col < 5
+    /// Key rectangle in deck coordinates (u0, v0, u1, v1) as the viewer sees
+    /// it. The keyboard faces the pet, so it is rotated 180 degrees for us.
+    pub fn uv_rect(self) -> (f32, f32, f32, f32) {
+        let widths = KB_ROWS[self.row as usize];
+        let col = (self.col as usize).min(widths.len() - 1);
+        let x0: f32 = widths[..col].iter().sum();
+        let x1 = x0 + widths[col];
+        // Keyboard frame: x across from its own left, y from the number row.
+        let (y0, y1) = (self.row as f32, self.row as f32 + 1.0);
+        let su = 1.0 - 2.0 * KB_PAD_U;
+        let sv = 1.0 - 2.0 * KB_PAD_V;
+        let u = |x: f32| KB_PAD_U + su * (1.0 - x / KB_UNITS);
+        let v = |y: f32| KB_PAD_V + sv * (1.0 - y / 5.0);
+        (u(x1), v(y1), u(x0), v(y0))
     }
 
-    /// Centre of the key in logical canvas coordinates.
+    /// Centre of the key on the canvas.
     pub fn center(self) -> (f32, f32) {
-        if self.row == SPACE_ROW {
-            return (
-                SPACE_X + SPACE_W / 2.0,
-                ROW_Y0 + 3.0 * ROW_PITCH + KEY_H / 2.0,
-            );
-        }
-        let x = ROW_X0[self.row as usize] + self.col as f32 * KEY_PITCH + KEY_W / 2.0;
-        let y = ROW_Y0 + self.row as f32 * ROW_PITCH + KEY_H / 2.0;
-        (x, y)
+        let (u0, v0, u1, v1) = self.uv_rect();
+        kb_point((u0 + u1) / 2.0, (v0 + v1) / 2.0)
+    }
+
+    pub fn is_space(self) -> bool {
+        self.row == SPACE_ROW && self.col == SPACE_IDX
     }
 }
 
-/// Maps a Windows virtual-key code to a cell of the drawn keyboard. Virtual
+const LETTER_ROWS: [(u8, u8, &str); 3] =
+    [(1, 1, "QWERTYUIOP"), (2, 1, "ASDFGHJKL"), (3, 1, "ZXCVBNM")];
+
+/// Maps a Windows virtual-key code to a key of the drawn keyboard. Virtual
 /// keys do not depend on the active layout, so Ukrainian typing works the same
 /// as Latin typing.
 pub fn key_cell(vk: u32) -> KeyCell {
+    let k = |row: u8, col: u8| KeyCell { row, col };
     match vk {
         0x41..=0x5A => {
             let ch = vk as u8 as char;
-            for (row, letters) in ROWS.iter().enumerate() {
-                if let Some(col) = letters.find(ch) {
-                    return KeyCell {
-                        row: row as u8,
-                        col: col as u8,
-                    };
+            for (row, first, letters) in LETTER_ROWS {
+                if let Some(i) = letters.find(ch) {
+                    return k(row, first + i as u8);
                 }
             }
-            KeyCell { row: 1, col: 4 }
+            k(2, 5)
         }
-        0x31..=0x39 => KeyCell {
-            row: 0,
-            col: (vk - 0x31) as u8,
-        },
-        0x30 => KeyCell { row: 0, col: 9 },
-        0x20 => KeyCell {
-            row: SPACE_ROW,
-            col: 0,
-        },
-        0x08 => KeyCell { row: 0, col: 9 },
-        0x0D => KeyCell { row: 1, col: 8 },
-        0x09 => KeyCell { row: 0, col: 0 },
-        0x10 | 0xA0 => KeyCell { row: 2, col: 0 },
-        0xA1 => KeyCell { row: 2, col: 6 },
-        0x11 | 0xA2 | 0xA3 | 0x12 | 0xA4 | 0xA5 | 0x5B | 0x5C => KeyCell {
-            row: SPACE_ROW,
-            col: 0,
-        },
+        0x31..=0x39 => k(0, (vk - 0x30) as u8),
+        0x30 => k(0, 10),
+        0xC0 | 0x1B => k(0, 0),                       // ` and Esc
+        0xBD => k(0, 11),                             // -
+        0xBB => k(0, 12),                             // =
+        0x08 | 0x2E => k(0, 13),                      // Backspace, Delete
+        0x09 => k(1, 0),                              // Tab
+        0xDB => k(1, 11),                             // [
+        0xDD => k(1, 12),                             // ]
+        0xDC => k(1, 13),                             // backslash
+        0x14 => k(2, 0),                              // Caps Lock
+        0xBA => k(2, 10),                             // ;
+        0xDE => k(2, 11),                             // '
+        0x0D => k(2, 12),                             // Enter
+        0x10 | 0xA0 => k(3, 0),                       // Shift
+        0xBC => k(3, 8),                              // ,
+        0xBE => k(3, 9),                              // .
+        0xBF => k(3, 10),                             // /
+        0xA1 => k(3, 11),                             // right Shift
+        0x11 | 0xA2 => k(4, 0),                       // Ctrl
+        0x5B => k(4, 1),                              // Win
+        0x12 | 0xA4 => k(4, 2),                       // Alt
+        0x20 => k(4, SPACE_IDX),                      // Space
+        0xA5 => k(4, 4),                              // right Alt
+        0x5C => k(4, 5),                              // right Win
+        0x5D | 0x25 | 0x28 => k(4, 6),                // Menu, Left, Down
+        0xA3 | 0x26 | 0x27 => k(4, 7),                // right Ctrl, Up, Right
+        0x70..=0x7B => k(0, ((vk - 0x70) + 1) as u8), // F1..F12 on the number row
         other => {
-            let row = (other % 3) as u8;
-            let len = ROWS[row as usize].len() as u32;
-            KeyCell {
-                row,
-                col: ((other / 3) % len) as u8,
-            }
+            let row = 1 + (other % 3) as u8;
+            let len = KB_ROWS[row as usize].len() as u32;
+            k(row, (1 + (other / 3) % (len - 2)) as u8)
         }
     }
 }
@@ -373,16 +417,19 @@ impl Pet {
         self.busy = true;
 
         let cell = key_cell(vk);
-        let left = if cell.row == SPACE_ROW {
-            self.space_toggle = !self.space_toggle;
-            self.space_toggle
-        } else {
-            cell.is_left()
-        };
-        let i = if left { 0 } else { 1 };
         let (cx, cy) = cell.center();
+        // The paw on the same side of the screen hits the key; the space bar
+        // is shared, paws take turns.
+        let i = if cell.is_space() {
+            self.space_toggle = !self.space_toggle;
+            self.space_toggle as usize
+        } else if cx < HEAD_CX {
+            0
+        } else {
+            1
+        };
         let paw = &mut self.paws[i];
-        paw.target = (cx, cy - 4.0);
+        paw.target = (cx, cy - 3.0);
         paw.press = 1.0;
         paw.hold = 0.35;
 
@@ -604,37 +651,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn letters_map_to_expected_hands() {
-        let a = key_cell(b'A' as u32);
-        assert!(a.is_left());
-        assert_eq!((a.row, a.col), (1, 0));
-        let l = key_cell(b'L' as u32);
-        assert!(!l.is_left());
-        let t = key_cell(b'T' as u32);
-        assert!(t.is_left());
-        let y = key_cell(b'Y' as u32);
-        assert!(!y.is_left());
+    fn keyboard_faces_the_pet() {
+        // The keyboard is seen from the opposite side: the space bar is next to
+        // the pet (top), the number row next to the viewer (bottom), and the
+        // left half of the keyboard (QWERT) appears on the viewer's right.
+        let space = key_cell(0x20).center();
+        let one = key_cell(0x31).center();
+        assert!(space.1 < one.1);
+        let a = key_cell(b'A' as u32).center();
+        let l = key_cell(b'L' as u32).center();
+        assert!(a.0 > l.0);
+        assert!((space.0 - HEAD_CX).abs() < 12.0);
+    }
+
+    #[test]
+    fn rows_fill_the_keyboard_width() {
+        for row in KB_ROWS {
+            let total: f32 = row.iter().sum();
+            assert!((total - KB_UNITS).abs() < 1e-4);
+        }
     }
 
     #[test]
     fn every_virtual_key_maps_inside_the_board() {
         for vk in 0..=255u32 {
             let c = key_cell(vk);
+            assert!(
+                (c.col as usize) < KB_ROWS[c.row as usize].len(),
+                "vk {vk}: {c:?}"
+            );
             let (x, y) = c.center();
-            assert!(x > KB_X && x < KB_X + KB_W, "vk {vk} x {x}");
-            assert!(y > KB_Y && y < KB_Y + KB_H, "vk {vk} y {y}");
+            let (l, _) = kb_point(0.0, 1.0);
+            let (r, _) = kb_point(1.0, 1.0);
+            assert!(x > l && x < r, "vk {vk} x {x}");
+            assert!(y > KB_Y && y < KB_Y + KB_D, "vk {vk} y {y}");
         }
     }
 
     #[test]
     fn typing_moves_the_right_paw() {
         let mut pet = Pet::new(Species::Cat, 7);
-        let rest = pet.pose().paws[1].x;
+        // "L" is on the keyboard's right half, which the viewer sees on the left.
+        let rest = pet.pose().paws[0].x;
         pet.key_down(b'L' as u32);
         for _ in 0..10 {
             pet.update(1.0 / 60.0, None);
         }
-        assert!(pet.pose().paws[1].x != rest);
+        assert!(pet.pose().paws[0].x != rest);
         assert!(pet.is_busy());
         assert_eq!(pet.total_keys(), 1);
     }

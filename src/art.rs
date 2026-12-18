@@ -583,14 +583,44 @@ fn draw_eye_cat(
 // Keyboard, arms and paws
 // ---------------------------------------------------------------------------
 
+fn poly(points: &[(f32, f32)]) -> Path {
+    build(|p| {
+        p.move_to(points[0].0, points[0].1);
+        for pt in &points[1..] {
+            p.line_to(pt.0, pt.1);
+        }
+        p.close();
+    })
+}
+
 fn draw_keyboard(pen: &mut Pen, base: Transform, pose: &Pose) {
-    let board = rrect(KB_X, KB_Y, KB_W, KB_H, 9.0);
-    pen.shape(&board, hex(0x3B4150), hex(0x1D2028), 2.0, base);
-    pen.fill(
-        &rrect(KB_X + 4.0, KB_Y + 4.0, KB_W - 8.0, KB_H - 8.0, 6.0),
-        hex(0x4B5263),
-        base,
+    // Deck and the front lip form one outlined slab lying on the desk.
+    let fl = kb_point(0.0, 0.0);
+    let fr = kb_point(1.0, 0.0);
+    let nr = kb_point(1.0, 1.0);
+    let nl = kb_point(0.0, 1.0);
+    let deck = poly(&[fl, fr, nr, nl]);
+    let lip = poly(&[
+        nl,
+        nr,
+        (nr.0 - 2.0, nr.1 + KB_LIP),
+        (nl.0 + 2.0, nl.1 + KB_LIP),
+    ]);
+    pen.silhouette(
+        &[(&deck, base), (&lip, base)],
+        hex(0x3E4452),
+        hex(0x1B1E25),
+        1.8,
     );
+    pen.fill(&lip, hex(0x2A2E38), base);
+    // Soft highlight along the far edge of the deck.
+    let hl = poly(&[fl, fr, kb_point(0.97, 0.06), kb_point(0.03, 0.06)]);
+    pen.fill(&hl, hexa(0xFFFFFF, 0.10), base);
+    // A tiny Ukrainian flag badge on the lip.
+    let fx = nr.0 - 26.0;
+    let fy = nr.1 + 2.0;
+    pen.fill(&rrect(fx, fy, 12.0, 2.4, 0.6), hex(0x0057B7), base);
+    pen.fill(&rrect(fx, fy + 2.4, 12.0, 2.4, 0.6), hex(0xFFD700), base);
 
     let glow_of = |row: u8, col: u8| {
         pose.lit
@@ -599,31 +629,45 @@ fn draw_keyboard(pen: &mut Pen, base: Transform, pose: &Pose) {
             .fold(0.0f32, |a, l| a.max(l.glow))
     };
 
-    let key_color = |glow: f32| hex(mix(0xDDE1EA, 0xFFD25A, glow));
-    for row in 0..3u8 {
-        let len = [10, 9, 7][row as usize];
-        for col in 0..len {
-            let x = ROW_X0[row as usize] + col as f32 * KEY_PITCH;
-            let y = ROW_Y0 + row as f32 * ROW_PITCH;
-            let g = glow_of(row, col as u8);
-            // Pressed keys sink by one pixel.
-            let sink = g * 1.2;
-            pen.fill(&rrect(x, y + 1.6, KEY_W, KEY_H, 2.4), hex(0x8E95A6), base);
-            pen.fill(&rrect(x, y + sink, KEY_W, KEY_H, 2.4), key_color(g), base);
+    for (row, widths) in KB_ROWS.iter().enumerate() {
+        for col in 0..widths.len() {
+            let cell = KeyCell {
+                row: row as u8,
+                col: col as u8,
+            };
+            let (u0, v0, u1, v1) = cell.uv_rect();
+            let (gu, gv) = (0.0065, 0.04);
+            let corners = [
+                kb_point(u0 + gu, v0 + gv),
+                kb_point(u1 - gu, v0 + gv),
+                kb_point(u1 - gu, v1 - gv),
+                kb_point(u0 + gu, v1 - gv),
+            ];
+            let g = glow_of(row as u8, col as u8);
+            let modifier = widths[col] > 1.0 || row == 4;
+            let enter = row == 2 && col == widths.len() - 1;
+            let top = if enter {
+                0xA9BEDF
+            } else if modifier {
+                0xC3C8D3
+            } else {
+                0xE6E9F0
+            };
+            let top = mix(top, 0xFFD25A, g);
+            let side = mix(0x8A91A2, 0xC99A1E, g);
+            // Key side facing the viewer, then the key top. A pressed key
+            // sinks, so less of its side shows.
+            let lift = 2.0 - g * 1.2;
+            let sides: Vec<(f32, f32)> = corners.iter().map(|&(x, y)| (x, y + 0.6)).collect();
+            let tops: Vec<(f32, f32)> = corners.iter().map(|&(x, y)| (x, y - lift + 0.6)).collect();
+            let side_path = poly(&sides);
+            let top_path = poly(&tops);
+            pen.stroke(&side_path, hex(side), 1.4, base);
+            pen.fill(&side_path, hex(side), base);
+            pen.stroke(&top_path, hex(top), 1.2, base);
+            pen.fill(&top_path, hex(top), base);
         }
     }
-    let y = ROW_Y0 + 3.0 * ROW_PITCH;
-    let g = glow_of(SPACE_ROW, 0);
-    pen.fill(
-        &rrect(SPACE_X, y + 1.6, SPACE_W, KEY_H, 2.6),
-        hex(0x8E95A6),
-        base,
-    );
-    pen.fill(
-        &rrect(SPACE_X, y + g * 1.2, SPACE_W, KEY_H, 2.6),
-        key_color(g),
-        base,
-    );
 }
 
 fn draw_arms_and_paws(
