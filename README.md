@@ -29,6 +29,12 @@
 - Розміри: малий, середній, великий; підтримка різного DPI та кількох моніторів.
 - Автозапуск разом із Windows, пауза «не слухати клавіатуру», автоматичне приховування в повноекранних іграх і презентаціях.
 
+### Настрої та емоції
+
+Капі й Мурко в різних ситуаціях. Верхній ряд: спокій, радість від погладжування, зосередженість і швидкий друк, сон. Нижній ряд: здивування від Caps Lock, хвилювання після Backspace, зосередженість із язичком, поле пароля.
+
+![Капі й Мурко в різних станах](docs/moods.png)
+
 ## Приватність
 
 CapyCat реагує на **факт натискання** клавіші, а не на символи. Програма не записує, не зберігає і не надсилає нічого з того, що ви друкуєте, і не має мережевого коду. Для цього використовується Windows Raw Input, а не хук.
@@ -98,6 +104,12 @@ Grab `CapyCat.zip` from [Releases](https://github.com/getFrontend/capycat/releas
 - Left-click to pet or drag, right-click for the menu. System tray icon.
 - Three sizes, per-monitor DPI, multi-monitor aware.
 - Start with Windows, a "pause listening" switch, auto-hide during full-screen games and presentations.
+
+#### Moods and emotions
+
+Kapi and Murko in different situations. Top row: calm, happy after petting, focused fast typing, asleep. Bottom row: startled by Caps Lock, worried after Backspace, focused with the tongue out, password field.
+
+![Kapi and Murko in different moods](docs/moods.png)
 
 ### Privacy
 
