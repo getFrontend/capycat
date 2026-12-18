@@ -27,7 +27,7 @@ fn main() {
         );
         // Typing: a burst of keys on both hands.
         for (n, key) in "HELLOWORLD".bytes().enumerate() {
-            pet.key_down(key as u32);
+            pet.key_down(key as u32, false);
             for _ in 0..4 {
                 pet.update(1.0 / 60.0, Some((120.0, -40.0)));
             }
@@ -51,6 +51,39 @@ fn main() {
         shot(
             &out,
             &format!("{name}_happy"),
+            species,
+            pet.pose(),
+            opts,
+            scale,
+            None,
+        );
+        // Password field: paws over the eyes.
+        pet.set_privacy(true);
+        for _ in 0..40 {
+            pet.update(1.0 / 60.0, None);
+        }
+        shot(
+            &out,
+            &format!("{name}_privacy"),
+            species,
+            pet.pose(),
+            opts,
+            scale,
+            None,
+        );
+        pet.set_privacy(false);
+        // Enter: paw print.
+        for _ in 0..80 {
+            pet.update(0.05, None);
+        }
+        pet.key_down(0x0D, false);
+        pet.key_down(0x14, false);
+        for _ in 0..12 {
+            pet.update(1.0 / 60.0, None);
+        }
+        shot(
+            &out,
+            &format!("{name}_enter"),
             species,
             pet.pose(),
             opts,

@@ -98,6 +98,12 @@ fn at(ts: Transform, dx: f32, dy: f32) -> Transform {
     ts.pre_concat(Transform::from_translate(dx, dy))
 }
 
+fn scale_at(ts: Transform, k: f32, cx: f32, cy: f32) -> Transform {
+    ts.pre_concat(Transform::from_translate(cx, cy))
+        .pre_concat(Transform::from_scale(k, k))
+        .pre_concat(Transform::from_translate(-cx, -cy))
+}
+
 fn rot(ts: Transform, deg: f32, cx: f32, cy: f32) -> Transform {
     ts.pre_concat(Transform::from_rotate_at(deg, cx, cy))
 }
@@ -200,6 +206,38 @@ pub fn draw_pet(
 
     draw_keyboard(&mut pen, base, pose);
     draw_arms_and_paws(&mut pen, base, species, pal, pose);
+    draw_fx(&mut pen, base, species, pose);
+}
+
+/// Paw prints floating up from Enter or Ctrl+S.
+fn draw_fx(pen: &mut Pen, base: Transform, species: Species, pose: &Pose) {
+    let color = match species {
+        Species::Capybara => 0x6A432C,
+        Species::Cat => 0xF0808F,
+    };
+    for f in pose.fx.iter().filter(|f| f.active) {
+        let alpha = (1.0 - f.age).clamp(0.0, 1.0);
+        let k = 0.8 + 0.5 * f.age;
+        let ts = scale_at(at(base, f.x, f.y - f.age * 30.0), k, 0.0, 0.0);
+        let c = hexa(color, alpha);
+        let outline = hexa(0xFFFFFF, alpha * 0.9);
+        let pad = ellipse(0.0, 3.0, 5.2, 4.2);
+        let toes = [(-5.2, -3.0), (-1.9, -5.8), (1.9, -5.8), (5.2, -3.0)];
+        pen.stroke(&pad, outline, 2.4, ts);
+        for (x, y) in toes {
+            pen.stroke(&ellipse(x, y, 1.9, 2.1), outline, 2.4, ts);
+        }
+        pen.fill(&pad, c, ts);
+        for (x, y) in toes {
+            pen.fill(&ellipse(x, y, 1.9, 2.1), c, ts);
+        }
+    }
+}
+
+/// Where the typing speed is printed: the left part of the keyboard's lip.
+pub fn speed_text_rect() -> (f32, f32, f32, f32) {
+    let (x, y) = kb_point(0.0, 1.0);
+    (x + 12.0, y + 1.0, 96.0, KB_LIP - 2.0)
 }
 
 /// Head only, for the tray icon and the executable icon.
@@ -266,7 +304,7 @@ fn draw_cat_tail(pen: &mut Pen, base: Transform, pose: &Pose) {
 // ---------------------------------------------------------------------------
 
 fn eye_state(pose: &Pose) -> (f32, bool) {
-    let open = 1.0 - pose.blink.max(pose.sleep);
+    let open = 1.0 - pose.blink.max(pose.sleep).max(pose.cover);
     (open.clamp(0.0, 1.0), pose.happy > 0.45 && pose.sleep < 0.5)
 }
 
@@ -349,7 +387,8 @@ fn draw_capybara_head(pen: &mut Pen, ts: Transform, pose: &Pose, opts: ArtOption
     // Small calm eyes, wide apart, with heavy "I am relaxed" lids.
     let (open, happy_eyes) = eye_state(pose);
     for sx in [-1.0f32, 1.0] {
-        draw_eye_capy(pen, ts, sx * 44.0, -21.0, open, happy_eyes, pose.look);
+        let ets = scale_at(ts, 1.0 + 0.35 * pose.surprise, sx * 44.0, -21.0);
+        draw_eye_capy(pen, ets, sx * 44.0, -21.0, open, happy_eyes, pose.look);
     }
 
     if opts.tangerine {
@@ -506,7 +545,8 @@ fn draw_cat_head(pen: &mut Pen, ts: Transform, pose: &Pose) {
     // Big eyes with slit pupils.
     let (open, happy_eyes) = eye_state(pose);
     for sx in [-1.0f32, 1.0] {
-        draw_eye_cat(pen, ts, sx * 28.0, -6.0, open, happy_eyes, pose.look);
+        let ets = scale_at(ts, 1.0 + 0.25 * pose.surprise, sx * 28.0, -6.0);
+        draw_eye_cat(pen, ets, sx * 28.0, -6.0, open, happy_eyes, pose.look);
     }
 
     // Whiskers.
@@ -618,7 +658,7 @@ fn draw_keyboard(pen: &mut Pen, base: Transform, pose: &Pose) {
     pen.fill(&hl, hexa(0xFFFFFF, 0.10), base);
     // A tiny Ukrainian flag badge on the lip.
     let fx = nr.0 - 26.0;
-    let fy = nr.1 + 2.0;
+    let fy = nr.1 + (KB_LIP - 4.8) / 2.0;
     pen.fill(&rrect(fx, fy, 12.0, 2.4, 0.6), hex(0x0057B7), base);
     pen.fill(&rrect(fx, fy + 2.4, 12.0, 2.4, 0.6), hex(0xFFD700), base);
 

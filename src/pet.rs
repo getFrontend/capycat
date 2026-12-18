@@ -3,6 +3,7 @@
 //! fully unit-testable.
 
 use crate::i18n;
+use crate::stats::{Day, Stats};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Species {
@@ -15,7 +16,7 @@ pub enum Species {
 // ---------------------------------------------------------------------------
 
 pub const CANVAS_W: f32 = 280.0;
-pub const CANVAS_H: f32 = 313.0;
+pub const CANVAS_H: f32 = 317.0;
 /// Head centre in logical canvas coordinates (used for eye tracking).
 pub const HEAD_CX: f32 = 140.0;
 pub const HEAD_CY: f32 = 158.0;
@@ -30,7 +31,7 @@ pub const KB_Y: f32 = 246.0;
 /// Depth of the deck on screen.
 pub const KB_D: f32 = 57.0;
 /// Thickness of the front lip below the deck.
-pub const KB_LIP: f32 = 8.0;
+pub const KB_LIP: f32 = 11.0;
 pub const KB_W_FAR: f32 = 188.0;
 pub const KB_W_NEAR: f32 = 224.0;
 /// Padding between the deck edge and the keys, in deck fractions.
@@ -193,6 +194,23 @@ pub struct Pose {
     /// 0 awake .. 1 asleep.
     pub sleep: f32,
     pub lit: [LitKey; 3],
+    /// 0..1, paws over the eyes while a password is typed.
+    pub cover: f32,
+    /// 0..1, wide eyes (Caps Lock).
+    pub surprise: f32,
+    /// Typing speed shown on the keyboard, keys per minute (0 = hidden).
+    pub speed: u32,
+    /// Little paw prints floating up from keys.
+    pub fx: [Fx; 4],
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Fx {
+    pub x: f32,
+    pub y: f32,
+    /// 0 = just born, 1 = gone. Only drawn while `active`.
+    pub age: f32,
+    pub active: bool,
 }
 
 impl Default for Pose {
@@ -220,9 +238,34 @@ impl Default for Pose {
             happy: 0.0,
             sleep: 0.0,
             lit: [LitKey::default(); 3],
+            cover: 0.0,
+            surprise: 0.0,
+            speed: 0,
+            fx: [Fx::default(); 4],
         }
     }
 }
+
+/// Where the paws go to cover the eyes, per species.
+fn eye_cover_pos(species: Species, i: usize) -> (f32, f32) {
+    let (dx, dy) = match species {
+        Species::Capybara => (44.0, -14.0),
+        Species::Cat => (30.0, -2.0),
+    };
+    let sx = if i == 0 { -1.0 } else { 1.0 };
+    (HEAD_CX + sx * dx, HEAD_CY + dy)
+}
+
+fn is_modifier(vk: u32) -> bool {
+    matches!(vk, 0x10..=0x12 | 0x14 | 0xA0..=0xA5 | 0x5B | 0x5C)
+}
+
+const SPEED_WINDOW: f32 = 10.0;
+const CD_SAVE: usize = 0;
+const CD_BACKSPACE: usize = 1;
+const CD_CAPS: usize = 2;
+const CD_PRIVACY: usize = 3;
+const CD_RECORD: usize = 4;
 
 // ---------------------------------------------------------------------------
 // Pet
@@ -290,6 +333,23 @@ pub struct Pet {
     drowsy_said: bool,
     sleep_said: bool,
     busy: bool,
+    privacy: bool,
+    cover: f32,
+    surprise: f32,
+    caps_on: bool,
+    backspace_run: u32,
+    last_backspace: f32,
+    cooldown: [f32; 5],
+    key_times: [f32; 128],
+    key_next: usize,
+    burst_start: f32,
+    last_key_t: f32,
+    speed_vis: f32,
+    speed_kpm: u32,
+    speed_check: f32,
+    stats: Stats,
+    fx: [Fx; 4],
+    fx_next: usize,
     last: Pose,
     last_rev: u32,
     pose: Pose,
@@ -338,6 +398,23 @@ impl Pet {
             drowsy_said: false,
             sleep_said: false,
             busy: true,
+            privacy: false,
+            cover: 0.0,
+            surprise: 0.0,
+            caps_on: false,
+            backspace_run: 0,
+            last_backspace: -10.0,
+            cooldown: [0.0; 5],
+            key_times: [f32::NEG_INFINITY; 128],
+            key_next: 0,
+            burst_start: 0.0,
+            last_key_t: -100.0,
+            speed_vis: 0.0,
+            speed_kpm: 0,
+            speed_check: 0.0,
+            stats: Stats::default(),
+            fx: [Fx::default(); 4],
+            fx_next: 0,
             last: Pose::default(),
             last_rev: 0,
             pose: Pose::default(),
@@ -375,6 +452,59 @@ impl Pet {
         }
     }
 
+    /// A password field has (or lost) keyboard focus: keys are ignored and
+    /// the pet covers its eyes.
+    pub fn set_privacy(&mut self, on: bool) {
+        if self.privacy == on {
+            return;
+        }
+        self.privacy = on;
+        self.busy = true;
+        if on {
+            self.energy = 0.0;
+            if self.cooldown[CD_PRIVACY] <= 0.0 {
+                self.cooldown[CD_PRIVACY] = 60.0;
+                self.say(i18n::privacy(self.species).to_string(), 2.2);
+            }
+        }
+    }
+
+    pub fn privacy(&self) -> bool {
+        self.privacy
+    }
+
+    /// Initial Caps Lock state, so the pet knows which press turns it on.
+    pub fn set_caps(&mut self, on: bool) {
+        self.caps_on = on;
+    }
+
+    pub fn set_day(&mut self, day: Day) {
+        self.stats.roll_to(day);
+    }
+
+    pub fn set_stats(&mut self, stats: Stats) {
+        self.stats = stats;
+    }
+
+    pub fn stats(&self) -> &Stats {
+        &self.stats
+    }
+
+    /// Current typing speed, keys per minute.
+    pub fn speed(&self) -> u32 {
+        self.speed_kpm
+    }
+
+    fn spawn_fx(&mut self, (x, y): (f32, f32)) {
+        self.fx[self.fx_next] = Fx {
+            x,
+            y: y - 6.0,
+            age: 0.0,
+            active: true,
+        };
+        self.fx_next = (self.fx_next + 1) % self.fx.len();
+    }
+
     pub fn total_keys(&self) -> u64 {
         self.total_keys
     }
@@ -402,8 +532,8 @@ impl Pet {
 
     /// Called for every fresh key press (not for auto-repeat). Only the key
     /// code is used to pick a paw; nothing about it is stored.
-    pub fn key_down(&mut self, vk: u32) {
-        if self.paused {
+    pub fn key_down(&mut self, vk: u32, ctrl: bool) {
+        if self.paused || self.privacy {
             return;
         }
         let was_asleep = self.sleep > 0.5;
@@ -415,6 +545,18 @@ impl Pet {
         self.kick = 1.0;
         self.total_keys += 1;
         self.busy = true;
+        self.stats.add_key();
+
+        // Speed: only real typing keys count, not modifiers.
+        if !is_modifier(vk) {
+            if self.t - self.last_key_t > 3.0 {
+                self.burst_start = self.t;
+            }
+            self.last_key_t = self.t;
+            self.key_times[self.key_next] = self.t;
+            self.key_next = (self.key_next + 1) % self.key_times.len();
+            self.speed_vis = 4.0;
+        }
 
         let cell = key_cell(vk);
         let (cx, cy) = cell.center();
@@ -433,6 +575,8 @@ impl Pet {
         paw.press = 1.0;
         paw.hold = 0.35;
 
+        let reacted = self.react(vk, ctrl, (cx, cy));
+
         self.lit[self.lit_next] = LitKey {
             row: cell.row,
             col: cell.col,
@@ -440,7 +584,9 @@ impl Pet {
         };
         self.lit_next = (self.lit_next + 1) % self.lit.len();
 
-        if was_asleep || was_away {
+        if reacted {
+            // The reaction already said something.
+        } else if was_asleep || was_away {
             let line = i18n::welcome_back(self.species).to_string();
             self.say(line, 3.0);
         } else if self.total_keys % 500 == 0 {
@@ -448,6 +594,66 @@ impl Pet {
             let line = i18n::milestone(self.species, self.total_keys);
             self.say(line, 3.5);
         }
+    }
+
+    /// Special keys get their own little reactions. Returns true if the pet
+    /// said something.
+    fn react(&mut self, vk: u32, ctrl: bool, key_pos: (f32, f32)) -> bool {
+        match vk {
+            0x0D => {
+                self.spawn_fx(key_pos);
+                false
+            }
+            0x08 => {
+                self.backspace_run = if self.t - self.last_backspace < 1.2 {
+                    self.backspace_run + 1
+                } else {
+                    1
+                };
+                self.last_backspace = self.t;
+                if self.backspace_run >= 5 && self.cooldown[CD_BACKSPACE] <= 0.0 {
+                    self.cooldown[CD_BACKSPACE] = 45.0;
+                    self.backspace_run = 0;
+                    self.say(i18n::many_backspaces(self.species).to_string(), 2.8);
+                    return true;
+                }
+                false
+            }
+            0x53 if ctrl => {
+                self.spawn_fx(key_pos);
+                self.happy = self.happy.max(0.8);
+                if self.cooldown[CD_SAVE] <= 0.0 {
+                    self.cooldown[CD_SAVE] = 10.0;
+                    self.say(i18n::saved(self.species).to_string(), 2.2);
+                    return true;
+                }
+                false
+            }
+            0x14 => {
+                self.caps_on = !self.caps_on;
+                if self.caps_on {
+                    self.surprise = 1.0;
+                    if self.cooldown[CD_CAPS] <= 0.0 {
+                        self.cooldown[CD_CAPS] = 20.0;
+                        self.say(i18n::caps_lock(self.species).to_string(), 2.4);
+                        return true;
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn measure_speed(&self) -> u32 {
+        let since = self.t - SPEED_WINDOW;
+        let count = self.key_times.iter().filter(|&&k| k > since).count();
+        if count < 4 || self.t - self.last_key_t > 3.0 {
+            return 0;
+        }
+        let window = (self.t - self.burst_start).clamp(3.0, SPEED_WINDOW);
+        let kpm = count as f32 / window * 60.0;
+        ((kpm / 5.0).round() * 5.0) as u32
     }
 
     pub fn click(&mut self) {
@@ -470,6 +676,41 @@ impl Pet {
         self.energy = (self.energy - dt * 0.6).max(0.0);
         self.kick = (self.kick - dt * 8.0).max(0.0);
         self.happy = (self.happy - dt / 2.5).max(0.0);
+        self.surprise = (self.surprise - dt / 1.6).max(0.0);
+        for c in self.cooldown.iter_mut() {
+            *c = (*c - dt).max(0.0);
+        }
+        let cover_target = if self.privacy { 1.0 } else { 0.0 };
+        self.cover += (cover_target - self.cover) * (dt * 10.0).min(1.0);
+        if (cover_target - self.cover).abs() < 0.01 {
+            self.cover = cover_target;
+        }
+
+        // Typing speed and records.
+        self.speed_vis = (self.speed_vis - dt).max(0.0);
+        self.speed_kpm = self.measure_speed();
+        self.speed_check -= dt;
+        if self.speed_check <= 0.0 {
+            self.speed_check = 1.0;
+            if self.t - self.burst_start >= SPEED_WINDOW && self.speed_kpm >= 60 {
+                let kpm = self.speed_kpm;
+                if self.stats.offer_speed(kpm) && self.cooldown[CD_RECORD] <= 0.0 {
+                    self.cooldown[CD_RECORD] = 30.0;
+                    self.happy = self.happy.max(0.9);
+                    let line = i18n::new_record(self.species, kpm);
+                    self.say(line, 3.5);
+                }
+            }
+        }
+        let mut fx_active = false;
+        for f in self.fx.iter_mut().filter(|f| f.active) {
+            f.age += dt / 0.8;
+            if f.age >= 1.0 {
+                f.active = false;
+            } else {
+                fx_active = true;
+            }
+        }
 
         // Long uninterrupted typing leads to a gentle break reminder.
         if self.idle < 10.0 && !self.paused {
@@ -570,7 +811,10 @@ impl Pet {
             let p = &mut self.paws[i];
             p.press = (p.press - dt / 0.14).max(0.0);
             p.hold -= dt;
-            if p.hold <= 0.0 {
+            if self.privacy {
+                p.target = eye_cover_pos(self.species, i);
+                p.hold = 0.3;
+            } else if p.hold <= 0.0 {
                 p.target = PAW_REST[i];
             }
             let k = (dt * 26.0).min(1.0);
@@ -622,6 +866,17 @@ impl Pet {
             ears: [q(ears[0], 1.0), q(ears[1], 1.0)],
             happy: q(self.happy, 0.05),
             sleep: q(self.sleep, 0.05),
+            cover: q(self.cover, 0.05),
+            surprise: q(self.surprise, 0.05),
+            speed: if self.speed_vis > 0.0 {
+                self.speed_kpm
+            } else {
+                0
+            },
+            fx: self.fx.map(|f| Fx {
+                age: q(f.age, 0.04),
+                ..f
+            }),
             lit: self.lit.map(|l| LitKey {
                 glow: q(l.glow, 0.1),
                 ..l
@@ -637,7 +892,10 @@ impl Pet {
             || paws_moving
             || lit_active
             || (sleep_target - self.sleep).abs() > 0.004
-            || self.kick > 0.0;
+            || self.kick > 0.0
+            || fx_active
+            || self.surprise > 0.0
+            || (cover_target - self.cover).abs() > 0.0;
 
         let changed = self.pose != self.last || self.bubble_rev != self.last_rev;
         self.last = self.pose;
@@ -693,7 +951,7 @@ mod tests {
         let mut pet = Pet::new(Species::Cat, 7);
         // "L" is on the keyboard's right half, which the viewer sees on the left.
         let rest = pet.pose().paws[0].x;
-        pet.key_down(b'L' as u32);
+        pet.key_down(b'L' as u32, false);
         for _ in 0..10 {
             pet.update(1.0 / 60.0, None);
         }
@@ -709,7 +967,7 @@ mod tests {
             pet.update(0.1, None);
         }
         assert!(pet.pose().sleep > 0.95);
-        pet.key_down(b'A' as u32);
+        pet.key_down(b'A' as u32, false);
         for _ in 0..60 {
             pet.update(0.1, None);
         }
@@ -741,7 +999,7 @@ mod tests {
     fn milestone_bubble_and_plural() {
         let mut pet = Pet::new(Species::Capybara, 5);
         for _ in 0..500 {
-            pet.key_down(b'F' as u32);
+            pet.key_down(b'F' as u32, false);
             pet.update(0.01, None);
         }
         let text = pet.bubble().unwrap_or("").to_string();
@@ -752,7 +1010,7 @@ mod tests {
     fn paused_pet_ignores_keys() {
         let mut pet = Pet::new(Species::Cat, 9);
         pet.set_paused(true);
-        pet.key_down(b'A' as u32);
+        pet.key_down(b'A' as u32, false);
         assert_eq!(pet.total_keys(), 0);
     }
 
@@ -764,5 +1022,81 @@ mod tests {
             pet.update(0.1, None);
         }
         assert!(pet.bubble().is_none());
+    }
+
+    #[test]
+    fn password_field_hides_keys_and_covers_eyes() {
+        let mut pet = Pet::new(Species::Cat, 1);
+        pet.set_privacy(true);
+        pet.key_down(b'A' as u32, false);
+        assert_eq!(pet.total_keys(), 0);
+        assert_eq!(pet.stats().today_keys, 0);
+        for _ in 0..30 {
+            pet.update(1.0 / 60.0, None);
+        }
+        assert!(pet.pose().cover > 0.9);
+        let eye = eye_cover_pos(Species::Cat, 0);
+        assert!((pet.pose().paws[0].y - eye.1).abs() < 6.0);
+        pet.set_privacy(false);
+        for _ in 0..60 {
+            pet.update(1.0 / 60.0, None);
+        }
+        assert_eq!(pet.pose().cover, 0.0);
+    }
+
+    #[test]
+    fn ctrl_s_and_caps_lock_reactions() {
+        let mut pet = Pet::new(Species::Capybara, 2);
+        pet.key_down(0x53, true);
+        assert_eq!(pet.bubble(), Some(i18n::saved(Species::Capybara)));
+        pet.key_down(0x14, false);
+        assert_eq!(pet.bubble(), Some(i18n::caps_lock(Species::Capybara)));
+        // Turning Caps Lock off says nothing new.
+        for _ in 0..50 {
+            pet.update(0.1, None);
+        }
+        pet.key_down(0x14, false);
+        assert!(pet.bubble().is_none());
+    }
+
+    #[test]
+    fn enter_spawns_a_paw_print() {
+        let mut pet = Pet::new(Species::Cat, 4);
+        pet.key_down(0x0D, false);
+        pet.update(0.01, None);
+        assert!(pet.pose().fx.iter().any(|f| f.active));
+        for _ in 0..20 {
+            pet.update(0.1, None);
+        }
+        assert!(pet.pose().fx.iter().all(|f| !f.active));
+    }
+
+    #[test]
+    fn typing_speed_is_measured() {
+        let mut pet = Pet::new(Species::Cat, 6);
+        // 5 keys per second for 12 seconds = 300 keys per minute.
+        for _ in 0..60 {
+            pet.key_down(b'K' as u32, false);
+            pet.update(0.2, None);
+        }
+        let kpm = pet.speed();
+        assert!((280..=320).contains(&kpm), "speed {kpm}");
+        assert!(pet.pose().speed > 0);
+        assert!(pet.stats().record >= 280);
+        // The speed disappears after a pause.
+        for _ in 0..60 {
+            pet.update(0.1, None);
+        }
+        assert_eq!(pet.pose().speed, 0);
+    }
+
+    #[test]
+    fn many_backspaces_get_comforted() {
+        let mut pet = Pet::new(Species::Cat, 8);
+        for _ in 0..5 {
+            pet.key_down(0x08, false);
+            pet.update(0.1, None);
+        }
+        assert_eq!(pet.bubble(), Some(i18n::many_backspaces(Species::Cat)));
     }
 }

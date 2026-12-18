@@ -17,9 +17,11 @@ pub const MENU_SIZE_LARGE: &str = "Великий";
 pub const MENU_BUBBLES: &str = "Репліки у бульбашках";
 pub const MENU_ACCESSORY: &str = "Мандаринка на голові (капібара)";
 pub const MENU_AUTOSTART: &str = "Запускати разом із Windows";
+pub const MENU_GUARD: &str = "Закривати очі на полях пароля";
 pub const MENU_PAUSE: &str = "Пауза (не слухати клавіатуру)";
 pub const MENU_SHOW: &str = "Показати";
 pub const MENU_HIDE: &str = "Сховати";
+pub const MENU_STATS: &str = "Статистика…";
 pub const MENU_ABOUT: &str = "Про CapyCat…";
 pub const MENU_QUIT: &str = "Вийти";
 
@@ -32,11 +34,70 @@ pub const ABOUT_TEXT: &str = "CapyCat — крихітний українськ�
 Код відкритий (MIT).";
 
 /// Tray tooltip, e.g. "CapyCat — сьогодні 1 234 клавіші".
-pub fn tooltip(total_keys: u64, paused: bool) -> String {
+pub fn tooltip(today_keys: u64, paused: bool) -> String {
     if paused {
         return format!("{APP_NAME} — на паузі");
     }
-    format!("{APP_NAME} — натиснуто {}", count_keys(total_keys))
+    format!("{APP_NAME} — сьогодні {}", count_keys(today_keys))
+}
+
+/// Typing speed label on the keyboard, keys per minute.
+pub fn speed_label(kpm: u32) -> String {
+    format!("{kpm} зн/хв")
+}
+
+pub const STATS_TITLE: &str = "Статистика CapyCat";
+
+pub fn stats_text(s: &crate::stats::Stats) -> String {
+    let days = plural_uk(s.streak as u64, "день", "дні", "днів");
+    format!(
+        "Сьогодні: {}\nНайкраща швидкість сьогодні: {}\nРекорд швидкості: {}\n\
+         Серія: {} {days} поспіль\nУсього: {}\n\n\
+         Рахуються лише натискання, а не текст.",
+        count_keys(s.today_keys),
+        speed_label(s.today_best),
+        speed_label(s.record),
+        s.streak,
+        count_keys(s.total_keys),
+    )
+}
+
+pub fn new_record(species: Species, kpm: u32) -> String {
+    match species {
+        Species::Capybara => format!(
+            "Новий рекорд: {}! Без поспіху, але швидко.",
+            speed_label(kpm)
+        ),
+        Species::Cat => format!("Новий рекорд: {}! Я в захваті!", speed_label(kpm)),
+    }
+}
+
+pub fn saved(species: Species) -> &'static str {
+    match species {
+        Species::Capybara => "Збережено. Можна видихнути.",
+        Species::Cat => "Збережено! Молодець!",
+    }
+}
+
+pub fn many_backspaces(species: Species) -> &'static str {
+    match species {
+        Species::Capybara => "Ой. Нічого, з ким не буває.",
+        Species::Cat => "Стирай-стирай, я нікому не скажу!",
+    }
+}
+
+pub fn caps_lock(species: Species) -> &'static str {
+    match species {
+        Species::Capybara => "ЧОМУ МИ КРИЧИМО?",
+        Species::Cat => "НЯВ! ЧОГО ТАК ГОЛОСНО?!",
+    }
+}
+
+pub fn privacy(species: Species) -> &'static str {
+    match species {
+        Species::Capybara => "Пароль? Я не дивлюсь.",
+        Species::Cat => "Пароль? Заплющую очі!",
+    }
 }
 
 /// "1 клавіша", "2 клавіші", "5 клавіш".
@@ -168,6 +229,19 @@ mod tests {
         assert_eq!(f(101), "one");
         assert_eq!(f(111), "many");
         assert_eq!(f(1002), "few");
+    }
+
+    #[test]
+    fn stats_text_has_plurals() {
+        let s = crate::stats::Stats {
+            today_keys: 21,
+            streak: 3,
+            total_keys: 1000,
+            ..Default::default()
+        };
+        let t = stats_text(&s);
+        assert!(t.contains("21 клавішу"));
+        assert!(t.contains("3 дні поспіль"));
     }
 
     #[test]

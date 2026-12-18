@@ -10,6 +10,8 @@ pub struct Config {
     pub bubbles: bool,
     /// Tangerine on the capybara's head.
     pub tangerine: bool,
+    /// Cover the eyes and ignore keys while a password field has focus.
+    pub password_guard: bool,
     pub x: Option<i32>,
     pub y: Option<i32>,
 }
@@ -21,6 +23,7 @@ impl Default for Config {
             scale_pct: 100,
             bubbles: true,
             tangerine: true,
+            password_guard: true,
             x: None,
             y: None,
         }
@@ -57,6 +60,7 @@ impl Config {
                 }
                 "bubbles" => cfg.bubbles = v != "false",
                 "tangerine" => cfg.tangerine = v != "false",
+                "password_guard" => cfg.password_guard = v != "false",
                 "x" => cfg.x = v.parse().ok(),
                 "y" => cfg.y = v.parse().ok(),
                 _ => {}
@@ -75,6 +79,7 @@ impl Config {
         s.push_str(&format!("scale={}\n", self.scale_pct));
         s.push_str(&format!("bubbles={}\n", self.bubbles));
         s.push_str(&format!("tangerine={}\n", self.tangerine));
+        s.push_str(&format!("password_guard={}\n", self.password_guard));
         if let (Some(x), Some(y)) = (self.x, self.y) {
             s.push_str(&format!("x={x}\ny={y}\n"));
         }
@@ -97,6 +102,7 @@ mod tests {
             scale_pct: 150,
             bubbles: false,
             tangerine: false,
+            password_guard: false,
             x: Some(-20),
             y: Some(400),
         };
