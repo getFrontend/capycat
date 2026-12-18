@@ -200,8 +200,45 @@ pub struct Pose {
     pub surprise: f32,
     /// Typing speed shown on the keyboard, keys per minute (0 = hidden).
     pub speed: u32,
-    /// Little paw prints floating up from keys.
-    pub fx: [Fx; 4],
+    /// Little particles: paw prints, hearts, stars, "Z".
+    pub fx: [Fx; FX_SLOTS],
+    /// 0..1, fast typing: determined brows, squinting, tongue out.
+    pub focus: f32,
+    /// 0..1, after many Backspaces: worried brows and a wobbly mouth.
+    pub worry: f32,
+    /// 0..1, long session or drowsy: heavy eyelids.
+    pub tired: f32,
+    /// 0..1, very fast typing: a sweat drop.
+    pub sweat: f32,
+    /// -1..1, springy bounce of the whole body on key presses.
+    pub bounce: f32,
+    /// Tangerine wobble in degrees (springy, follows the head).
+    pub fruit: f32,
+    /// Phase of the wave that runs along the cat's tail, radians.
+    pub wave: f32,
+}
+
+pub const FX_SLOTS: usize = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum FxKind {
+    #[default]
+    Paw,
+    Heart,
+    Star,
+    Zzz,
+}
+
+impl FxKind {
+    /// Lifetime in seconds.
+    fn life(self) -> f32 {
+        match self {
+            FxKind::Paw => 0.8,
+            FxKind::Heart => 1.3,
+            FxKind::Star => 1.0,
+            FxKind::Zzz => 2.4,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -211,6 +248,32 @@ pub struct Fx {
     /// 0 = just born, 1 = gone. Only drawn while `active`.
     pub age: f32,
     pub active: bool,
+    pub kind: FxKind,
+    /// Sideways drift, logical pixels over the whole life.
+    pub drift: f32,
+}
+
+/// A damped spring: gives motion a little overshoot instead of a hard stop.
+#[derive(Clone, Copy, Default)]
+struct Spring {
+    x: f32,
+    v: f32,
+}
+
+impl Spring {
+    fn step(&mut self, target: f32, stiffness: f32, damping: f32, dt: f32) {
+        // Semi-implicit Euler in small steps stays stable at 12 fps too.
+        let n = (dt / 0.008).ceil().max(1.0);
+        let h = dt / n;
+        for _ in 0..n as usize {
+            self.v += ((target - self.x) * stiffness - self.v * damping) * h;
+            self.x += self.v * h;
+        }
+    }
+
+    fn moving(&self, target: f32) -> bool {
+        (self.x - target).abs() > 0.01 || self.v.abs() > 0.05
+    }
 }
 
 impl Default for Pose {
@@ -241,7 +304,14 @@ impl Default for Pose {
             cover: 0.0,
             surprise: 0.0,
             speed: 0,
-            fx: [Fx::default(); 4],
+            fx: [Fx::default(); FX_SLOTS],
+            focus: 0.0,
+            worry: 0.0,
+            tired: 0.0,
+            sweat: 0.0,
+            bounce: 0.0,
+            fruit: 0.0,
+            wave: 0.0,
         }
     }
 }
@@ -348,8 +418,15 @@ pub struct Pet {
     speed_kpm: u32,
     speed_check: f32,
     stats: Stats,
-    fx: [Fx; 4],
+    fx: [Fx; FX_SLOTS],
     fx_next: usize,
+    focus: f32,
+    worry: f32,
+    sweat: f32,
+    bounce: Spring,
+    fruit: Spring,
+    zzz_in: f32,
+    wave: f32,
     last: Pose,
     last_rev: u32,
     pose: Pose,
@@ -413,8 +490,15 @@ impl Pet {
             speed_kpm: 0,
             speed_check: 0.0,
             stats: Stats::default(),
-            fx: [Fx::default(); 4],
+            fx: [Fx::default(); FX_SLOTS],
             fx_next: 0,
+            focus: 0.0,
+            worry: 0.0,
+            sweat: 0.0,
+            bounce: Spring::default(),
+            fruit: Spring::default(),
+            zzz_in: 1.0,
+            wave: 0.0,
             last: Pose::default(),
             last_rev: 0,
             pose: Pose::default(),
@@ -495,14 +579,27 @@ impl Pet {
         self.speed_kpm
     }
 
-    fn spawn_fx(&mut self, (x, y): (f32, f32)) {
+    fn spawn_fx(&mut self, kind: FxKind, (x, y): (f32, f32)) {
+        let drift = self.rng.range(-10.0, 10.0);
         self.fx[self.fx_next] = Fx {
             x,
             y: y - 6.0,
             age: 0.0,
             active: true,
+            kind,
+            drift,
         };
         self.fx_next = (self.fx_next + 1) % self.fx.len();
+    }
+
+    /// A few particles around the top of the head.
+    fn burst(&mut self, kind: FxKind, n: usize) {
+        for i in 0..n {
+            let x =
+                HEAD_CX + (i as f32 - (n as f32 - 1.0) / 2.0) * 34.0 + self.rng.range(-6.0, 6.0);
+            let y = HEAD_CY - 52.0 + self.rng.range(-8.0, 8.0);
+            self.spawn_fx(kind, (x, y));
+        }
     }
 
     pub fn total_keys(&self) -> u64 {
@@ -543,6 +640,8 @@ impl Pet {
         self.sleep_said = false;
         self.energy = (self.energy + 0.18).min(1.0);
         self.kick = 1.0;
+        self.bounce.v -= 6.0;
+        self.fruit.v += self.rng.range(-60.0, 60.0);
         self.total_keys += 1;
         self.busy = true;
         self.stats.add_key();
@@ -591,6 +690,7 @@ impl Pet {
             self.say(line, 3.0);
         } else if self.total_keys % 500 == 0 {
             self.happy = self.happy.max(0.8);
+            self.burst(FxKind::Star, 3);
             let line = i18n::milestone(self.species, self.total_keys);
             self.say(line, 3.5);
         }
@@ -601,7 +701,7 @@ impl Pet {
     fn react(&mut self, vk: u32, ctrl: bool, key_pos: (f32, f32)) -> bool {
         match vk {
             0x0D => {
-                self.spawn_fx(key_pos);
+                self.spawn_fx(FxKind::Paw, key_pos);
                 false
             }
             0x08 => {
@@ -611,6 +711,9 @@ impl Pet {
                     1
                 };
                 self.last_backspace = self.t;
+                if self.backspace_run >= 3 {
+                    self.worry = 1.0;
+                }
                 if self.backspace_run >= 5 && self.cooldown[CD_BACKSPACE] <= 0.0 {
                     self.cooldown[CD_BACKSPACE] = 45.0;
                     self.backspace_run = 0;
@@ -620,7 +723,7 @@ impl Pet {
                 false
             }
             0x53 if ctrl => {
-                self.spawn_fx(key_pos);
+                self.spawn_fx(FxKind::Star, key_pos);
                 self.happy = self.happy.max(0.8);
                 if self.cooldown[CD_SAVE] <= 0.0 {
                     self.cooldown[CD_SAVE] = 10.0;
@@ -633,6 +736,8 @@ impl Pet {
                 self.caps_on = !self.caps_on;
                 if self.caps_on {
                     self.surprise = 1.0;
+                    self.bounce.v -= 14.0;
+                    self.fruit.v += 160.0;
                     if self.cooldown[CD_CAPS] <= 0.0 {
                         self.cooldown[CD_CAPS] = 20.0;
                         self.say(i18n::caps_lock(self.species).to_string(), 2.4);
@@ -661,6 +766,9 @@ impl Pet {
         self.idle = 0.0;
         self.busy = true;
         self.ear_in = 0.0;
+        self.bounce.v -= 18.0;
+        self.fruit.v += 220.0;
+        self.burst(FxKind::Heart, 3);
         let pick = self.rng.next_u32() as usize;
         let line = i18n::click_line(self.species, pick).to_string();
         self.say(line, 2.8);
@@ -697,19 +805,58 @@ impl Pet {
                 if self.stats.offer_speed(kpm) && self.cooldown[CD_RECORD] <= 0.0 {
                     self.cooldown[CD_RECORD] = 30.0;
                     self.happy = self.happy.max(0.9);
+                    self.burst(FxKind::Star, 3);
                     let line = i18n::new_record(self.species, kpm);
                     self.say(line, 3.5);
                 }
             }
         }
+        // Sleepy "Z" float up slowly; they do not need the fast timer.
+        if self.sleep > 0.8 {
+            self.zzz_in -= dt;
+            if self.zzz_in <= 0.0 {
+                self.zzz_in = 1.8;
+                let side = match self.species {
+                    Species::Capybara => 62.0,
+                    Species::Cat => 54.0,
+                };
+                self.spawn_fx(FxKind::Zzz, (HEAD_CX + side, HEAD_CY - 40.0));
+            }
+        } else {
+            self.zzz_in = 0.6;
+        }
         let mut fx_active = false;
         for f in self.fx.iter_mut().filter(|f| f.active) {
-            f.age += dt / 0.8;
+            f.age += dt / f.kind.life();
             if f.age >= 1.0 {
                 f.active = false;
-            } else {
+            } else if f.kind != FxKind::Zzz {
                 fx_active = true;
             }
+        }
+
+        // Moods: focused when typing fast, worried after many Backspaces,
+        // tired after a long session or when nothing happens for a while.
+        let typing_now = self.t - self.last_key_t < 1.5;
+        let focus_target = if typing_now && self.speed_kpm >= 260 {
+            1.0
+        } else {
+            0.0
+        };
+        let rate = if focus_target > self.focus { 1.5 } else { 0.9 };
+        self.focus += (focus_target - self.focus) * (dt * rate).min(1.0);
+        if (focus_target - self.focus).abs() < 0.01 {
+            self.focus = focus_target;
+        }
+        self.worry = (self.worry - dt / 2.5).max(0.0);
+        let sweat_target = if typing_now && self.speed_kpm >= 380 {
+            1.0
+        } else {
+            0.0
+        };
+        self.sweat += (sweat_target - self.sweat) * (dt * 2.0).min(1.0);
+        if (sweat_target - self.sweat).abs() < 0.01 {
+            self.sweat = sweat_target;
         }
 
         // Long uninterrupted typing leads to a gentle break reminder.
@@ -848,15 +995,31 @@ impl Pet {
         let sleepy_droop = self.sleep * 7.0;
         let sway = (self.t * 6.0).sin() * self.energy * 1.2;
         let tail = tail_amp
-            * ((self.t * 2.2).sin() * 10.0
-                + (self.t * 9.0).sin() * self.energy * 9.0
-                + self.happy * 8.0 * (self.t * 14.0).sin());
+            * ((self.t * 1.3).sin() * 6.0
+                + (self.t * 7.0).sin() * self.energy * 6.0
+                + self.happy * 6.0 * (self.t * 12.0).sin());
+        let wave_speed = 2.6 * (1.0 - 0.75 * self.sleep) + self.energy * 3.0 + self.happy * 4.0;
+        self.wave = (self.wave + dt * wave_speed) % std::f32::consts::TAU;
+        let roll = self.look.0 * 3.0 + sway + self.sleep * 5.0;
+
+        // Springs: a bounce of the body on every key, and the tangerine
+        // that lags behind the head like a real fruit would.
+        self.bounce.step(0.0, 220.0, 14.0, dt);
+        let fruit_target = -roll * 0.7;
+        self.fruit.step(fruit_target, 70.0, 3.5, dt);
+        self.fruit.x = self.fruit.x.clamp(-25.0, 25.0);
+        let long_session = ((self.active_secs - 20.0 * 60.0) / (25.0 * 60.0)).clamp(0.0, 0.7);
+        let drowsy = ((self.idle - 40.0) / 60.0).clamp(0.0, 0.6) * (1.0 - self.sleep);
+        let tired = long_session.max(drowsy) * (1.0 - self.happy);
         let pose = Pose {
             breath: q(breath, 0.125),
             blink: q(blink, 0.1),
             look: (q(self.look.0, 0.02), q(self.look.1, 0.02)),
-            roll: q(self.look.0 * 3.0 + sway + self.sleep * 5.0, 0.25),
-            head_dy: q(self.kick * 1.6 + sleepy_droop + breath * 0.9, 0.25),
+            roll: q(roll, 0.25),
+            head_dy: q(
+                -self.bounce.x.clamp(-1.0, 1.0) * 3.0 + sleepy_droop + breath * 1.2,
+                0.25,
+            ),
             paws: [0, 1].map(|i| Paw {
                 x: q(self.paws[i].pos.0, 0.25),
                 y: q(self.paws[i].pos.1, 0.25),
@@ -881,6 +1044,17 @@ impl Pet {
                 glow: q(l.glow, 0.1),
                 ..l
             }),
+            focus: q(self.focus, 0.05),
+            worry: q(self.worry, 0.05),
+            tired: q(tired, 0.05),
+            sweat: q(self.sweat, 0.05),
+            bounce: q(self.bounce.x.clamp(-1.0, 1.0), 0.04),
+            fruit: q(self.fruit.x, 0.5),
+            wave: if tail_amp > 0.0 || self.happy > 0.0 {
+                q(self.wave, 0.2)
+            } else {
+                0.0
+            },
         };
         self.pose = pose;
 
@@ -895,6 +1069,11 @@ impl Pet {
             || self.kick > 0.0
             || fx_active
             || self.surprise > 0.0
+            || self.worry > 0.0
+            || (focus_target - self.focus).abs() > 0.0
+            || (sweat_target - self.sweat).abs() > 0.0
+            || self.bounce.moving(0.0)
+            || self.fruit.moving(fruit_target)
             || (cover_target - self.cover).abs() > 0.0;
 
         let changed = self.pose != self.last || self.bubble_rev != self.last_rev;
@@ -1088,6 +1267,72 @@ mod tests {
             pet.update(0.1, None);
         }
         assert_eq!(pet.pose().speed, 0);
+    }
+
+    #[test]
+    fn moods_follow_what_happens() {
+        // Fast typing: focused and sweating.
+        let mut pet = Pet::new(Species::Cat, 21);
+        for _ in 0..14 * 8 {
+            pet.key_down(b'J' as u32, false);
+            pet.update(0.125, None);
+        }
+        assert!(pet.pose().focus > 0.8, "focus {}", pet.pose().focus);
+        assert!(pet.pose().sweat > 0.5);
+        // A pause calms it down.
+        for _ in 0..80 {
+            pet.update(0.1, None);
+        }
+        assert_eq!(pet.pose().focus, 0.0);
+        assert_eq!(pet.pose().sweat, 0.0);
+
+        // A few Backspaces in a row: worried for a moment.
+        let mut pet = Pet::new(Species::Capybara, 22);
+        for _ in 0..3 {
+            pet.key_down(0x08, false);
+            pet.update(0.1, None);
+        }
+        assert!(pet.pose().worry > 0.5);
+    }
+
+    #[test]
+    fn particles_for_clicks_and_sleep() {
+        let mut pet = Pet::new(Species::Cat, 23);
+        pet.click();
+        pet.update(0.05, None);
+        let hearts = pet
+            .pose()
+            .fx
+            .iter()
+            .filter(|f| f.active && f.kind == FxKind::Heart);
+        assert_eq!(hearts.count(), 3);
+
+        let mut sleeper = Pet::new(Species::Capybara, 24);
+        for _ in 0..1400 {
+            sleeper.update(0.1, None);
+        }
+        assert!(sleeper
+            .pose()
+            .fx
+            .iter()
+            .any(|f| f.active && f.kind == FxKind::Zzz));
+        // "Z" alone do not keep the fast timer running.
+        assert!(!sleeper.is_busy());
+    }
+
+    #[test]
+    fn key_press_bounces_and_settles() {
+        let mut pet = Pet::new(Species::Capybara, 25);
+        for _ in 0..30 {
+            pet.update(0.1, None);
+        }
+        pet.key_down(b'A' as u32, false);
+        pet.update(0.05, None);
+        assert!(pet.pose().bounce < 0.0);
+        for _ in 0..40 {
+            pet.update(0.1, None);
+        }
+        assert_eq!(pet.pose().bounce, 0.0);
     }
 
     #[test]
