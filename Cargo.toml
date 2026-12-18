@@ -4,6 +4,7 @@ version = "0.2.0"
 edition = "2021"
 description = "CapyCat: a tiny Ukrainian desktop typing pet (capybara and ginger kitten) written in Rust"
 license = "MIT"
+repository = "https://github.com/getFrontend/capycat"
 readme = "README.md"
 rust-version = "1.75"
 

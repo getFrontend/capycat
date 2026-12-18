@@ -8,6 +8,10 @@
 
 Ідея та принцип роботи навіяні відкритим проєктом [KuroCat](https://github.com/qianyiai/KuroCat) (MIT). CapyCat написаний з нуля: власний код, власна графіка, інша архітектура.
 
+## Завантаження
+
+Готовий архів лежить на сторінці [Releases](https://github.com/getFrontend/capycat/releases/latest): завантажте `CapyCat.zip`, розпакуйте й запустіть `CapyCat.exe`. Встановлення не потрібне. Програма поки не має цифрового підпису, тому Windows SmartScreen може попередити про невідомого видавця: «Докладніше» → «Усе одно запустити».
+
 ## Можливості
 
 - Прозоре вікно поверх усіх вікон: клікати можна лише по самій тваринці, усе навколо «наскрізне».
@@ -73,6 +77,10 @@ MIT, див. [LICENSE](LICENSE).
 A tiny, fully Ukrainian desktop typing pet for Windows 10/11. A **capybara (Capi)** wearing a tangerine and a **ginger kitten (Murko)** sit on your screen, tap the keys when you type, follow your cursor with their eyes, doze off when you are away and cheer you on in Ukrainian speech bubbles.
 
 The idea is inspired by the open-source [KuroCat](https://github.com/qianyiai/KuroCat) (MIT). CapyCat is written from scratch: its own code, its own artwork, a different architecture.
+
+### Download
+
+Grab `CapyCat.zip` from [Releases](https://github.com/getFrontend/capycat/releases/latest), unzip it and run `CapyCat.exe`; no installation needed. The exe is not code-signed yet, so Windows SmartScreen may warn about an unknown publisher: "More info" → "Run anyway".
 
 ### Features
 
