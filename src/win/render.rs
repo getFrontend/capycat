@@ -30,6 +30,7 @@ pub struct Renderer {
     old_font: HGDIOBJ,
     bits: *mut u8,
     pixmap: Pixmap,
+    cache: art::ArtCache,
 }
 
 impl Renderer {
@@ -104,6 +105,7 @@ impl Renderer {
                 old_font,
                 bits: bits as *mut u8,
                 pixmap: Pixmap::new(width as u32, height as u32)?,
+                cache: art::ArtCache::default(),
             })
         }
     }
@@ -121,7 +123,14 @@ impl Renderer {
         let s = self.scale;
         self.pixmap.fill(Color::TRANSPARENT);
         let base = Transform::from_scale(s, s);
-        art::draw_pet(&mut self.pixmap.as_mut(), base, species, pose, opts);
+        art::draw_pet_cached(
+            &mut self.pixmap.as_mut(),
+            base,
+            species,
+            pose,
+            opts,
+            &mut self.cache,
+        );
 
         // Speech bubble: measure the text with GDI, draw the body with skia.
         let mut text_rect_px: Option<RECT> = None;

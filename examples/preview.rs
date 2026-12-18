@@ -9,22 +9,27 @@ fn main() {
     std::fs::create_dir_all(&out).unwrap();
     let scale = 2.0;
     let opts = ArtOptions { tangerine: true };
-    for (name, species) in [("capybara", Species::Capybara), ("cat", Species::Cat)] {
-        let mut pet = Pet::new(species, 42);
-        for i in 0..40 {
-            pet.update(0.05, None);
-            let _ = i;
+    let step = |pet: &mut Pet, secs: f32| {
+        for _ in 0..(secs * 60.0) as usize {
+            pet.update(1.0 / 60.0, None);
         }
-        // Idle.
-        shot(
-            &out,
-            &format!("{name}_idle"),
-            species,
-            pet.pose(),
-            opts,
-            scale,
-            None,
-        );
+    };
+    for (name, species) in [("capybara", Species::Capybara), ("cat", Species::Cat)] {
+        let snap = |tag: &str, pet: &Pet| {
+            shot(
+                &out,
+                &format!("{name}_{tag}"),
+                species,
+                pet.pose(),
+                opts,
+                scale,
+                None,
+            );
+        };
+        let mut pet = Pet::new(species, 42);
+        step(&mut pet, 2.0);
+        snap("idle", &pet);
+
         // Typing: a burst of keys on both hands.
         for (n, key) in "HELLOWORLD".bytes().enumerate() {
             pet.key_down(key as u32, false);
@@ -32,78 +37,61 @@ fn main() {
                 pet.update(1.0 / 60.0, Some((120.0, -40.0)));
             }
             if n == 3 {
-                shot(
-                    &out,
-                    &format!("{name}_typing"),
-                    species,
-                    pet.pose(),
-                    opts,
-                    scale,
-                    None,
-                );
+                snap("typing", &pet);
             }
         }
-        // Happy click.
+
+        // Happy click with hearts.
         pet.click();
-        for _ in 0..3 {
-            pet.update(1.0 / 60.0, None);
-        }
-        shot(
-            &out,
-            &format!("{name}_happy"),
-            species,
-            pet.pose(),
-            opts,
-            scale,
-            None,
-        );
+        step(&mut pet, 0.35);
+        snap("happy", &pet);
+
         // Password field: paws over the eyes.
         pet.set_privacy(true);
-        for _ in 0..40 {
-            pet.update(1.0 / 60.0, None);
-        }
-        shot(
-            &out,
-            &format!("{name}_privacy"),
-            species,
-            pet.pose(),
-            opts,
-            scale,
-            None,
-        );
+        step(&mut pet, 0.7);
+        snap("privacy", &pet);
         pet.set_privacy(false);
+        step(&mut pet, 4.0);
+
         // Enter: paw print.
-        for _ in 0..80 {
-            pet.update(0.05, None);
-        }
         pet.key_down(0x0D, false);
-        pet.key_down(0x14, false);
-        for _ in 0..12 {
-            pet.update(1.0 / 60.0, None);
+        step(&mut pet, 0.2);
+        snap("enter", &pet);
+
+        // Very fast typing: focused, tongue out, sweat drop.
+        let mut fast = Pet::new(species, 9);
+        for i in 0..14 * 8 {
+            fast.key_down(b"ASDFJKL"[i % 7] as u32, false);
+            for _ in 0..2 {
+                fast.update(1.0 / 16.0, None);
+            }
         }
-        shot(
-            &out,
-            &format!("{name}_enter"),
-            species,
-            pet.pose(),
-            opts,
-            scale,
-            None,
-        );
-        // Asleep.
+        snap("focus", &fast);
+
+        // Many Backspaces: worried.
+        let mut oops = Pet::new(species, 11);
+        step(&mut oops, 5.0);
+        for _ in 0..4 {
+            oops.key_down(0x08, false);
+            step(&mut oops, 0.15);
+        }
+        step(&mut oops, 0.6);
+        snap("worry", &oops);
+
+        // Caps Lock: startled.
+        let mut caps = Pet::new(species, 13);
+        step(&mut caps, 5.0);
+        caps.key_down(0x14, false);
+        step(&mut caps, 0.25);
+        snap("surprise", &caps);
+
+        // Asleep, with a "Z".
         let mut sleeper = Pet::new(species, 7);
         for _ in 0..(150 * 10) {
             sleeper.update(0.1, None);
         }
-        shot(
-            &out,
-            &format!("{name}_sleep"),
-            species,
-            sleeper.pose(),
-            opts,
-            scale,
-            None,
-        );
+        snap("sleep", &sleeper);
+
         // Icon.
         let mut pm = Pixmap::new(128, 128).unwrap();
         draw_icon(&mut pm.as_mut(), 128, species, opts);
