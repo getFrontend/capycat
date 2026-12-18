@@ -9,6 +9,9 @@ use tiny_skia::{
     Point, PremultipliedColorU8, RadialGradient, Rect, SpreadMode, Stroke, Transform,
 };
 
+#[path = "art_heroes.rs"]
+pub mod heroes;
+
 #[derive(Clone, Copy, Debug)]
 pub struct ArtOptions {
     /// Tangerine on the capybara's head.
@@ -211,6 +214,12 @@ impl Pen<'_, '_> {
             (0.0, 0.0),
             &[(0.0, hexa(rgb, alpha)), (1.0, hexa(rgb, 0.0))],
         );
+    }
+
+    /// Filled shape with an outline hugging the outside.
+    fn shape(&mut self, path: &Path, fill: Color, outline: Color, ow: f32, ts: Transform) {
+        self.stroke(path, outline, ow * 2.0, ts);
+        self.fill(path, fill, ts);
     }
 
     /// Outlined shape with volume shading.
