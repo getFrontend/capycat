@@ -14,7 +14,8 @@ fn main() {
             pet.update(1.0 / 60.0, None);
         }
     };
-    for (name, species) in [("capybara", Species::Capybara), ("cat", Species::Cat)] {
+    for species in Species::ALL {
+        let name = species.key();
         let snap = |tag: &str, pet: &Pet| {
             shot(
                 &out,

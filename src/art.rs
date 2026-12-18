@@ -421,10 +421,14 @@ pub fn draw_pet_cached(
     opts: ArtOptions,
     cache: &mut ArtCache,
 ) {
+    if let Some(hero) = heroes::Hero::of(species) {
+        heroes::draw_hero_cached(pm, base, hero, pose, cache);
+        return;
+    }
     let mut pen = Pen { pm };
     let pal = match species {
         Species::Capybara => &CAPY,
-        Species::Cat => &CAT,
+        _ => &CAT,
     };
 
     if species == Species::Cat {
@@ -435,7 +439,7 @@ pub fn draw_pet_cached(
     // The head casts a soft shadow onto the chest.
     let chin = match species {
         Species::Capybara => 50.0,
-        Species::Cat => 54.0,
+        _ => 54.0,
     };
     pen.glow(
         base,
@@ -493,7 +497,8 @@ fn draw_fx(pen: &mut Pen, base: Transform, species: Species, pose: &Pose) {
             FxKind::Paw => {
                 let color = match species {
                     Species::Capybara => 0x6A432C,
-                    Species::Cat => 0xF0808F,
+                    Species::Dog | Species::Panda => 0x4A4A55,
+                    _ => 0xF0808F,
                 };
                 let k = 0.8 + 0.5 * age;
                 let ts = scale_at(at(base, f.x, f.y - age * 30.0), k, 0.0, 0.0);
@@ -625,7 +630,7 @@ fn draw_body(pen: &mut Pen, base: Transform, species: Species, pal: &Palette, po
                 );
             }
         }
-        Species::Cat => {
+        _ => {
             let body = ellipse(140.0, 272.0, 84.0, 70.0);
             pen.shape_vol(
                 &body,
@@ -830,6 +835,11 @@ fn draw_head_inner(pen: &mut Pen, ts: Transform, species: Species, pose: &Pose, 
     match species {
         Species::Capybara => draw_capybara_head(pen, ts, pose, opts),
         Species::Cat => draw_cat_head(pen, ts, pose),
+        other => {
+            if let Some(hero) = heroes::Hero::of(other) {
+                heroes::draw_head(pen, ts, hero, pose);
+            }
+        }
     }
 }
 
@@ -1465,7 +1475,7 @@ fn draw_arms_and_paws(
     let shoulders = [(96.0f32, 228.0f32), (184.0, 228.0)];
     let (fur, ol) = match species {
         Species::Capybara => (CAPY_BODY, pal.outline),
-        Species::Cat => (pal.fur, pal.outline),
+        _ => (pal.fur, pal.outline),
     };
     let sleep_lift = pose.sleep * 4.0;
     // Soft shadows of the paws on the keys: darker and tighter when pressed.
@@ -1523,7 +1533,7 @@ fn draw_arms_and_paws(
                     );
                 }
             }
-            Species::Cat => {
+            _ => {
                 let shape = ellipse(px, py, 14.5, 11.5);
                 pen.shape_vol(
                     &shape,
@@ -1555,7 +1565,7 @@ fn draw_arms_and_paws(
 pub fn bubble_tip(species: Species) -> (f32, f32) {
     match species {
         Species::Capybara => (HEAD_CX - 24.0, 84.0),
-        Species::Cat => (HEAD_CX, 84.0),
+        _ => (HEAD_CX, 84.0),
     }
 }
 
@@ -1598,7 +1608,7 @@ mod tests {
 
     #[test]
     fn draws_something_for_every_species() {
-        for species in [Species::Capybara, Species::Cat] {
+        for species in Species::ALL {
             let pm = render(species, &Pose::default());
             let opaque = pm.pixels().iter().filter(|p| p.alpha() > 0).count();
             assert!(opaque > 20_000, "{species:?}: {opaque} pixels");
@@ -1616,24 +1626,28 @@ mod tests {
         pose.look = (1.0, 1.0);
         pose.tail = 30.0;
         pose.ears = [14.0, -14.0];
-        for species in [Species::Capybara, Species::Cat] {
+        for species in Species::ALL {
             render(species, &pose);
         }
     }
 
     #[test]
     fn waving_tail_stays_on_the_canvas() {
-        for tail in [-18.0f32, 0.0, 18.0] {
-            for step in 0..16 {
-                let pose = Pose {
-                    tail,
-                    wave: step as f32 * 0.4,
-                    ..Pose::default()
-                };
-                let pm = render(Species::Cat, &pose);
-                let w = pm.width();
-                for y in 0..pm.height() {
-                    assert_eq!(pm.pixel(w - 1, y).unwrap().alpha(), 0, "tail {tail} y {y}");
+        for species in [Species::Cat, Species::Dog] {
+            for tail in [-18.0f32, 0.0, 18.0] {
+                for step in 0..16 {
+                    let pose = Pose {
+                        tail,
+                        wave: step as f32 * 0.4,
+                        happy: 1.0,
+                        ..Pose::default()
+                    };
+                    let pm = render(species, &pose);
+                    let w = pm.width();
+                    for y in 0..pm.height() {
+                        let a = pm.pixel(w - 1, y).unwrap().alpha();
+                        assert_eq!(a, 0, "{species:?} tail {tail} y {y}");
+                    }
                 }
             }
         }
@@ -1657,7 +1671,7 @@ mod tests {
 
     #[test]
     fn moods_render() {
-        for species in [Species::Capybara, Species::Cat] {
+        for species in Species::ALL {
             let pose = Pose {
                 focus: 1.0,
                 worry: 0.6,
@@ -1674,7 +1688,7 @@ mod tests {
 
     #[test]
     fn icon_renders() {
-        for species in [Species::Capybara, Species::Cat] {
+        for species in Species::ALL {
             let mut pm = Pixmap::new(32, 32).unwrap();
             draw_icon(
                 &mut pm.as_mut(),

@@ -12,6 +12,28 @@ pub enum Hero {
     Pig,
 }
 
+impl Hero {
+    pub fn of(species: Species) -> Option<Hero> {
+        match species {
+            Species::Dog => Some(Hero::Dog),
+            Species::Panda => Some(Hero::Panda),
+            Species::Duck => Some(Hero::Duck),
+            Species::Pig => Some(Hero::Pig),
+            Species::Capybara | Species::Cat => None,
+        }
+    }
+}
+
+/// Head only, for icons.
+pub(super) fn draw_head(pen: &mut Pen, ts: Transform, hero: Hero, pose: &Pose) {
+    match hero {
+        Hero::Dog => dog_head(pen, ts, pose),
+        Hero::Panda => panda_head(pen, ts, pose),
+        Hero::Duck => duck_head(pen, ts, pose),
+        Hero::Pig => pig_head(pen, ts, pose),
+    }
+}
+
 struct Look {
     body: u32,
     belly: u32,
@@ -55,7 +77,16 @@ fn look(hero: Hero) -> Look {
 
 /// Whole hero at the keyboard, like [`draw_pet`].
 pub fn draw_hero(pm: &mut PixmapMut, base: Transform, hero: Hero, pose: &Pose) {
-    let mut cache = ArtCache::default();
+    draw_hero_cached(pm, base, hero, pose, &mut ArtCache::default());
+}
+
+pub(super) fn draw_hero_cached(
+    pm: &mut PixmapMut,
+    base: Transform,
+    hero: Hero,
+    pose: &Pose,
+    cache: &mut ArtCache,
+) {
     let mut pen = Pen { pm };
     let lk = look(hero);
 
@@ -79,16 +110,17 @@ pub fn draw_hero(pm: &mut PixmapMut, base: Transform, hero: Hero, pose: &Pose) {
         0.0,
         48.0,
     );
-    match hero {
-        Hero::Dog => dog_head(&mut pen, head_ts, pose),
-        Hero::Panda => panda_head(&mut pen, head_ts, pose),
-        Hero::Duck => duck_head(&mut pen, head_ts, pose),
-        Hero::Pig => pig_head(&mut pen, head_ts, pose),
-    }
+    draw_head(&mut pen, head_ts, hero, pose);
     blend_over(pen.pm, cache.keyboard(base));
     draw_lit_keys(&mut pen, base, pose);
     draw_hero_arms(&mut pen, base, hero, &lk, pose);
-    draw_fx(&mut pen, base, Species::Cat, pose);
+    let fx_species = match hero {
+        Hero::Dog => Species::Dog,
+        Hero::Panda => Species::Panda,
+        Hero::Duck => Species::Duck,
+        Hero::Pig => Species::Pig,
+    };
+    draw_fx(&mut pen, base, fx_species, pose);
 }
 
 fn draw_hero_body(pen: &mut Pen, base: Transform, hero: Hero, lk: &Look, pose: &Pose) {

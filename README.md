@@ -2,7 +2,7 @@
 
 **Українською** · [English below](#english)
 
-Крихітний повністю український десктопний друкарський улюбленець для Windows 10/11. На краю екрана сидять **капібара Капі** (з мандаринкою на голові) та **рудий котик Мурко**. Вони б'ють лапками по клавіатурі, коли ви друкуєте, стежать очима за курсором, дрімають, коли ви відійшли, і підбадьорюють українською у бульбашках.
+Крихітний повністю український десктопний друкарський улюбленець для Windows 10/11. На краю екрана сидить ваш улюбленець: **капібара Капі** (з мандаринкою на голові), **рудий котик Мурко**, **песик Сірко** у жовтій хустинці, **панда Лея** з гілочкою бамбука, **каченя Соня** з волошкою або **свинка Міла** у віночку. Вони б'ють лапками по клавіатурі, коли ви друкуєте, стежать очима за курсором, дрімають, коли ви відійшли, і підбадьорюють українською у бульбашках.
 
 ![CapyCat](docs/preview.png)
 
@@ -74,7 +74,7 @@ MIT, див. [LICENSE](LICENSE).
 
 ## English
 
-A tiny, fully Ukrainian desktop typing pet for Windows 10/11. A **capybara (Capi)** wearing a tangerine and a **ginger kitten (Murko)** sit on your screen, tap the keys when you type, follow your cursor with their eyes, doze off when you are away and cheer you on in Ukrainian speech bubbles.
+A tiny, fully Ukrainian desktop typing pet for Windows 10/11. Pick a pet: **Kapi the capybara** wearing a tangerine, **Murko the ginger kitten**, **Sirko the dog** in a yellow bandana, **Leia the panda** with a bamboo sprig, **Sonia the duckling** with a cornflower or **Mila the piglet** in a flower wreath. It sits on your screen, taps the keys when you type, follows your cursor with its eyes, dozes off when you are away and cheers you on in Ukrainian speech bubbles.
 
 The idea is inspired by the open-source [KuroCat](https://github.com/qianyiai/KuroCat) (MIT). CapyCat is written from scratch: its own code, its own artwork, a different architecture.
 

@@ -55,8 +55,8 @@ const FRAME_FAST_MS: u32 = 16;
 const FRAME_IDLE_MS: u32 = 80;
 const FRAME_HIDDEN_MS: u32 = 500;
 
-const ID_CAPY: usize = 1001;
-const ID_CAT: usize = 1002;
+/// Pets take ids `ID_PET..ID_PET + Species::ALL.len()`.
+const ID_PET: usize = 1001;
 const ID_SIZE_S: usize = 1010;
 const ID_SIZE_M: usize = 1011;
 const ID_SIZE_L: usize = 1012;
@@ -752,9 +752,26 @@ impl App {
             AppendMenuW(m, flags, id, w.as_ptr());
         };
 
-        let capy = self.cfg.species == Species::Capybara;
-        add(menu, flag(capy), ID_CAPY, i18n::MENU_CAPYBARA);
-        add(menu, flag(!capy), ID_CAT, i18n::MENU_CAT);
+        let pets = CreatePopupMenu();
+        for (i, species) in Species::ALL.into_iter().enumerate() {
+            add(
+                pets,
+                flag(self.cfg.species == species),
+                ID_PET + i,
+                i18n::pet_name(species),
+            );
+        }
+        let pets_title = wide(&format!(
+            "{}: {}",
+            i18n::MENU_PET,
+            i18n::pet_name(self.cfg.species)
+        ));
+        AppendMenuW(
+            menu,
+            MF_POPUP | MF_STRING,
+            pets as usize,
+            pets_title.as_ptr(),
+        );
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
 
         add(
@@ -828,7 +845,7 @@ impl App {
             null(),
         );
         PostMessageW(self.ctl_hwnd, WM_NULL, 0, 0);
-        DestroyMenu(menu); // also destroys the submenu
+        DestroyMenu(menu); // also destroys the submenus
         if cmd > 0 {
             self.command(cmd as usize);
         }
@@ -836,12 +853,8 @@ impl App {
 
     unsafe fn command(&mut self, id: usize) {
         match id {
-            ID_CAPY | ID_CAT => {
-                self.cfg.species = if id == ID_CAPY {
-                    Species::Capybara
-                } else {
-                    Species::Cat
-                };
+            _ if (ID_PET..ID_PET + Species::ALL.len()).contains(&id) => {
+                self.cfg.species = Species::ALL[id - ID_PET];
                 self.pet.set_species(self.cfg.species);
                 self.tray_update_icon();
                 self.save_config();

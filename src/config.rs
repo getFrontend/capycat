@@ -44,10 +44,7 @@ impl Config {
             let (k, v) = (k.trim(), v.trim());
             match k {
                 "species" => {
-                    cfg.species = match v {
-                        "cat" => Species::Cat,
-                        _ => Species::Capybara,
-                    }
+                    cfg.species = Species::from_key(v).unwrap_or(Species::Capybara);
                 }
                 "scale" => {
                     if let Ok(n) = v.parse::<u32>() {
@@ -72,10 +69,7 @@ impl Config {
     pub fn serialize(&self) -> String {
         let mut s = String::new();
         s.push_str("# CapyCat settings\n");
-        s.push_str(match self.species {
-            Species::Capybara => "species=capybara\n",
-            Species::Cat => "species=cat\n",
-        });
+        s.push_str(&format!("species={}\n", self.species.key()));
         s.push_str(&format!("scale={}\n", self.scale_pct));
         s.push_str(&format!("bubbles={}\n", self.bubbles));
         s.push_str(&format!("tangerine={}\n", self.tangerine));
@@ -119,5 +113,16 @@ mod tests {
         assert_eq!(Config::parse("scale=60").scale_pct, 75);
         assert_eq!(Config::parse("scale=110").scale_pct, 100);
         assert_eq!(Config::parse("scale=999").scale_pct, 150);
+    }
+
+    #[test]
+    fn every_species_survives_a_roundtrip() {
+        for species in Species::ALL {
+            let cfg = Config {
+                species,
+                ..Config::default()
+            };
+            assert_eq!(Config::parse(&cfg.serialize()).species, species);
+        }
     }
 }

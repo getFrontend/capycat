@@ -10,6 +10,19 @@ pub const APP_NAME: &str = "CapyCat";
 // Tray / context menu
 pub const MENU_CAPYBARA: &str = "Капібара Капі";
 pub const MENU_CAT: &str = "Рудий котик Мурко";
+pub const MENU_PET: &str = "Тваринка";
+
+/// Menu name of every pet.
+pub fn pet_name(species: Species) -> &'static str {
+    match species {
+        Species::Capybara => MENU_CAPYBARA,
+        Species::Cat => MENU_CAT,
+        Species::Dog => "Песик Сірко",
+        Species::Panda => "Панда Лея",
+        Species::Duck => "Каченя Соня",
+        Species::Pig => "Свинка Міла",
+    }
+}
 pub const MENU_SIZE: &str = "Розмір";
 pub const MENU_SIZE_SMALL: &str = "Малий";
 pub const MENU_SIZE_MEDIUM: &str = "Середній";
@@ -79,6 +92,13 @@ pub fn new_record(species: Species, kpm: u32) -> String {
             speed_label(kpm)
         ),
         Species::Cat => format!("Новий рекорд: {}! Я в захваті!", speed_label(kpm)),
+        Species::Dog => format!(
+            "Гав! Новий рекорд: {}! Біжиш швидше за мене!",
+            speed_label(kpm)
+        ),
+        Species::Panda => format!("Новий рекорд: {}. Навіть я здивована!", speed_label(kpm)),
+        Species::Duck => format!("Кря! Новий рекорд: {}! Летиш!", speed_label(kpm)),
+        Species::Pig => format!("Хрю! Новий рекорд: {}! Ура!", speed_label(kpm)),
     }
 }
 
@@ -86,6 +106,10 @@ pub fn saved(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Збережено. Можна видихнути.",
         Species::Cat => "Збережено! Молодець!",
+        Species::Dog => "Збережено! Закопав у надійному місці.",
+        Species::Panda => "Збережено. Можна жувати бамбук.",
+        Species::Duck => "Кря! Збережено!",
+        Species::Pig => "Збережено! Хрю-ура!",
     }
 }
 
@@ -93,6 +117,10 @@ pub fn many_backspaces(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Ой. Нічого, з ким не буває.",
         Species::Cat => "Стирай-стирай, я нікому не скажу!",
+        Species::Dog => "Нічого, гав! Пробуй ще!",
+        Species::Panda => "Повільно й спокійно. Усе вийде.",
+        Species::Duck => "Кря, буває! Стирай сміливо.",
+        Species::Pig => "Хрю, нічого страшного!",
     }
 }
 
@@ -100,6 +128,10 @@ pub fn caps_lock(species: Species) -> &'static str {
     match species {
         Species::Capybara => "ЧОМУ МИ КРИЧИМО?",
         Species::Cat => "НЯВ! ЧОГО ТАК ГОЛОСНО?!",
+        Species::Dog => "ГАВ! ЧОГО КРИЧИМО?!",
+        Species::Panda => "ОЙ! ЧОМУ ТАК ГОЛОСНО?",
+        Species::Duck => "КРЯ! НАВІЩО КРИЧАТИ?!",
+        Species::Pig => "ХРЮ! ТИХІШЕ!",
     }
 }
 
@@ -107,6 +139,10 @@ pub fn privacy(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Пароль? Я не дивлюсь.",
         Species::Cat => "Пароль? Заплющую очі!",
+        Species::Dog => "Пароль? Не дивлюсь, чесне собаче!",
+        Species::Panda => "Пароль? Закриваю очі лапками.",
+        Species::Duck => "Пароль? Ховаю очі під крильцями!",
+        Species::Pig => "Пароль? Хрю, не дивлюсь!",
     }
 }
 
@@ -149,6 +185,10 @@ pub fn greeting(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Привіт! Я Капі. Пиши, а я поруч.",
         Species::Cat => "Няв! Я Мурко. Друкуй, я стежу!",
+        Species::Dog => "Гав! Я Сірко. Друкуй, а я постережу!",
+        Species::Panda => "Привіт! Я Лея. Друкуймо без поспіху.",
+        Species::Duck => "Кря! Я Соня. Полетіли друкувати!",
+        Species::Pig => "Хрю! Я Міла. Друкуй, а я порадію!",
     }
 }
 
@@ -156,6 +196,10 @@ pub fn welcome_back(species: Species) -> &'static str {
     match species {
         Species::Capybara => "О, ти повернувся. Все гаразд.",
         Species::Cat => "Мур-р! Нарешті ти тут!",
+        Species::Dog => "Гав-гав! Ти тут! Я так чекав!",
+        Species::Panda => "О, ти тут. А я якраз доїла бамбук.",
+        Species::Duck => "Кря! Нарешті! Я скучила!",
+        Species::Pig => "Хрю-хрю! З поверненням!",
     }
 }
 
@@ -163,6 +207,10 @@ pub fn sleepy(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Хррр… тихенько сплю…",
         Species::Cat => "Мур-р… сплю…",
+        Species::Dog => "Хррр… сниться кісточка…",
+        Species::Panda => "Хррр… бамбуковий сон…",
+        Species::Duck => "Кря… сплю…",
+        Species::Pig => "Хрю… сниться тепла калюжка…",
     }
 }
 
@@ -170,6 +218,10 @@ pub fn drowsy(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Може, час на чай?",
         Species::Cat => "Не дрімай там, друкарю!",
+        Species::Dog => "Може, прогуляємось?",
+        Species::Panda => "Час на бамбукову перерву?",
+        Species::Duck => "Кря? Ти тут?",
+        Species::Pig => "Може, перекусимо?",
     }
 }
 
@@ -177,6 +229,10 @@ pub fn break_reminder(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Ти давно друкуєш. Розімни плечі, я нікуди не втечу.",
         Species::Cat => "Годі друкувати! Розімнись, а потім погладиш мене.",
+        Species::Dog => "Ти довго друкуєш. Ходімо на прогулянку, хоч до вікна!",
+        Species::Panda => "Ти давно друкуєш. Потягнись, як панда на гілці.",
+        Species::Duck => "Кря! Перерва! Помахай руками, як крильцями.",
+        Species::Pig => "Досить друкувати! Відпочинь, а я посторожу клавіатуру.",
     }
 }
 
@@ -185,6 +241,10 @@ pub fn milestone(species: Species, n: u64) -> String {
     match species {
         Species::Capybara => format!("Вже {keys}. Спокійно й упевнено!"),
         Species::Cat => format!("Ого, {keys}! Ти справжній майстер!"),
+        Species::Dog => format!("Гав! Уже {keys}! Ти найкращий!"),
+        Species::Panda => format!("Уже {keys}. Повільно, але впевнено."),
+        Species::Duck => format!("Кря-кря! {keys}! Летимо далі!"),
+        Species::Pig => format!("Хрю! Уже {keys}! Ти зірка!"),
     }
 }
 
@@ -192,6 +252,10 @@ pub fn paused_note(species: Species) -> &'static str {
     match species {
         Species::Capybara => "Пауза. Я нічого не бачу.",
         Species::Cat => "Пауза. Я заплющив очі.",
+        Species::Dog => "Пауза. Сиджу й не підглядаю.",
+        Species::Panda => "Пауза. Я заплющила очі.",
+        Species::Duck => "Пауза. Сховала дзьобик під крило.",
+        Species::Pig => "Пауза. Я нічого не бачу.",
     }
 }
 
@@ -211,11 +275,39 @@ const CLICK_CAT: [&str; 5] = [
     "Тільки не за хвіст!",
 ];
 
+const CLICK_DOG: [&str; 4] = [
+    "Гав! Ще погладь!",
+    "Хвіст сам виляє!",
+    "Ти мій найкращий друг!",
+    "Почухай за вушком!",
+];
+
+const CLICK_PANDA: [&str; 4] = [
+    "Обійми панду!",
+    "М'якенька, правда?",
+    "Бамбук будеш?",
+    "Ще трішечки погладь.",
+];
+
+const CLICK_DUCK: [&str; 4] = ["Кря-кря!", "Лоскотно!", "Я пухнаста!", "Кря! Ще!"];
+
+const CLICK_PIG: [&str; 4] = [
+    "Хрю-хрю!",
+    "Я рожевенька й щаслива!",
+    "Ще погладь, будь ласка!",
+    "Хрю! Як приємно!",
+];
+
 pub fn click_line(species: Species, pick: usize) -> &'static str {
-    match species {
-        Species::Capybara => CLICK_CAPY[pick % CLICK_CAPY.len()],
-        Species::Cat => CLICK_CAT[pick % CLICK_CAT.len()],
-    }
+    let lines: &[&'static str] = match species {
+        Species::Capybara => &CLICK_CAPY,
+        Species::Cat => &CLICK_CAT,
+        Species::Dog => &CLICK_DOG,
+        Species::Panda => &CLICK_PANDA,
+        Species::Duck => &CLICK_DUCK,
+        Species::Pig => &CLICK_PIG,
+    };
+    lines[pick % lines.len()]
 }
 
 #[cfg(test)]
@@ -274,5 +366,29 @@ mod tests {
         let text = about_text();
         assert!(text.contains(REPO_URL));
         assert!(text.contains(env!("CARGO_PKG_VERSION")));
+    }
+
+    #[test]
+    fn every_pet_can_talk() {
+        for species in Species::ALL {
+            assert!(!pet_name(species).is_empty());
+            for line in [
+                greeting(species),
+                welcome_back(species),
+                sleepy(species),
+                drowsy(species),
+                break_reminder(species),
+                paused_note(species),
+                saved(species),
+                many_backspaces(species),
+                caps_lock(species),
+                privacy(species),
+                click_line(species, 7),
+            ] {
+                assert!(!line.is_empty(), "{species:?}");
+            }
+            assert!(milestone(species, 500).contains("500"));
+            assert!(new_record(species, 300).contains("300"));
+        }
     }
 }

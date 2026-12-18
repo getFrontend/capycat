@@ -9,6 +9,38 @@ use crate::stats::{Day, Stats};
 pub enum Species {
     Capybara,
     Cat,
+    Dog,
+    Panda,
+    Duck,
+    Pig,
+}
+
+impl Species {
+    /// Every pet, in menu order.
+    pub const ALL: [Species; 6] = [
+        Species::Capybara,
+        Species::Cat,
+        Species::Dog,
+        Species::Panda,
+        Species::Duck,
+        Species::Pig,
+    ];
+
+    /// Short name used in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Species::Capybara => "capybara",
+            Species::Cat => "cat",
+            Species::Dog => "dog",
+            Species::Panda => "panda",
+            Species::Duck => "duck",
+            Species::Pig => "pig",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Species> {
+        Species::ALL.into_iter().find(|s| s.key() == key)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -321,6 +353,7 @@ fn eye_cover_pos(species: Species, i: usize) -> (f32, f32) {
     let (dx, dy) = match species {
         Species::Capybara => (44.0, -14.0),
         Species::Cat => (30.0, -2.0),
+        _ => (28.0, -4.0),
     };
     let sx = if i == 0 { -1.0 } else { 1.0 };
     (HEAD_CX + sx * dx, HEAD_CY + dy)
@@ -818,7 +851,7 @@ impl Pet {
                 self.zzz_in = 1.8;
                 let side = match self.species {
                     Species::Capybara => 62.0,
-                    Species::Cat => 54.0,
+                    _ => 54.0,
                 };
                 self.spawn_fx(FxKind::Zzz, (HEAD_CX + side, HEAD_CY - 40.0));
             }
@@ -990,6 +1023,10 @@ impl Pet {
         let (breath_period, tail_amp) = match self.species {
             Species::Capybara => (4.6, 0.0),
             Species::Cat => (3.2, 1.0),
+            Species::Dog => (3.0, 0.0),
+            Species::Panda => (4.4, 0.0),
+            Species::Duck => (2.8, 0.0),
+            Species::Pig => (3.8, 0.0),
         };
         let breath = (self.t * std::f32::consts::TAU / breath_period).sin();
         let sleepy_droop = self.sleep * 7.0;
@@ -1050,7 +1087,7 @@ impl Pet {
             sweat: q(self.sweat, 0.05),
             bounce: q(self.bounce.x.clamp(-1.0, 1.0), 0.04),
             fruit: q(self.fruit.x, 0.5),
-            wave: if tail_amp > 0.0 || self.happy > 0.0 {
+            wave: if tail_amp > 0.0 || self.species == Species::Dog || self.happy > 0.0 {
                 q(self.wave, 0.2)
             } else {
                 0.0
