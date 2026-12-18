@@ -114,9 +114,11 @@ fn draw_hero_body(pen: &mut Pen, base: Transform, hero: Hero, lk: &Look, pose: &
         (rx, ry),
     );
     if hero == Hero::Panda {
-        // The black band over the shoulders.
-        let band = ellipse(140.0, 232.0, rx - 4.0, 26.0);
-        pen.volume(&band, ts, 0x2E2E34, (140.0, 232.0), (rx, 26.0));
+        // Black shoulders that run down into the black arms.
+        for x in [98.0f32, 182.0] {
+            let sh = ellipse(x, 238.0, 40.0, 32.0);
+            pen.volume(&sh, ts, 0x2E2E34, (x, 236.0), (44.0, 36.0));
+        }
     }
     let bib = if hero == Hero::Duck {
         tufted(140.0, 292.0, 46.0, 38.0, 10, 0.10)
@@ -268,25 +270,51 @@ fn dot_eye(
         return;
     }
     let ry = ry * e.open;
+    // Big glossy eyes: warm light glows up from the bottom of the iris,
+    // a large highlight sits top-left and small sparkles around it.
+    let eye = ellipse(cx, cy, rx, ry);
     pen.fill_radial(
-        &ellipse(cx, cy, rx, ry),
+        &eye,
         ts,
         (cx, cy),
         (rx, ry),
-        (0.1, 0.55),
-        &[(0.0, hex(0x5A4034)), (1.0, hex(0x120A06))],
+        (0.0, 0.7),
+        &[
+            (0.0, hex(0x9A6A48)),
+            (0.55, hex(0x3A2418)),
+            (1.0, hex(0x0E0806)),
+        ],
+    );
+    let lx = e.look.0 * rx * 0.22;
+    let ly = e.look.1 * ry * 0.18;
+    pen.glow(
+        ts,
+        (cx + lx, cy + ry * 0.45 + ly),
+        (rx * 0.6, ry * 0.3),
+        0xFFD9A8,
+        0.35,
     );
     let k = 1.0 + e.surprise * 0.3;
-    let hx = cx + e.look.0 * 2.0 - rx * 0.3;
-    let hy = cy + e.look.1 * 1.8 - ry * 0.35;
+    let hx = cx + lx - rx * 0.32;
+    let hy = cy + ly - ry * 0.36;
     pen.fill(
-        &ellipse(hx, hy, rx * 0.38 * k, rx * 0.38 * k),
+        &ellipse(hx, hy, rx * 0.42 * k, ry * 0.36 * k),
         hex(0xFFFFFF),
         ts,
     );
     pen.fill(
-        &ellipse(hx + rx * 0.55, hy + ry * 0.55, 1.2, 1.2),
-        hexa(0xFFFFFF, 0.85),
+        &ellipse(
+            cx + lx + rx * 0.38,
+            cy + ly + ry * 0.34,
+            rx * 0.17,
+            rx * 0.17,
+        ),
+        hexa(0xFFFFFF, 0.9),
+        ts,
+    );
+    pen.fill(
+        &ellipse(cx + lx + rx * 0.08, cy + ly - ry * 0.6, rx * 0.1, rx * 0.1),
+        hexa(0xFFFFFF, 0.7),
         ts,
     );
     draw_lid(pen, ts, cx, cy, rx, ry, e.lid * 0.55, lid_fur, dark);
@@ -294,8 +322,33 @@ fn dot_eye(
 
 fn blush(pen: &mut Pen, ts: Transform, x: f32, y: f32, pose: &Pose, rgb: u32) {
     for sx in [-1.0f32, 1.0] {
-        pen.glow(ts, (sx * x, y), (11.0, 7.0), rgb, 0.24 + pose.happy * 0.45);
+        pen.glow(ts, (sx * x, y), (13.0, 8.0), rgb, 0.32 + pose.happy * 0.4);
+        // A tiny shine on each cheek.
+        pen.fill(
+            &ellipse(sx * x - 4.0, y - 2.5, 2.2, 1.4),
+            hexa(0xFFFFFF, 0.55),
+            ts,
+        );
     }
+}
+
+/// Soft studio light on a round head: a broad highlight on top and a gentle
+/// shade under the chin.
+fn head_light(pen: &mut Pen, ts: Transform, r: (f32, f32)) {
+    pen.glow(
+        ts,
+        (-r.0 * 0.28, -r.1 * 0.62),
+        (r.0 * 0.42, r.1 * 0.2),
+        0xFFFFFF,
+        0.38,
+    );
+    pen.glow(
+        ts,
+        (0.0, r.1 * 0.78),
+        (r.0 * 0.7, r.1 * 0.2),
+        0x3A1E10,
+        0.14,
+    );
 }
 
 // --- Sirko, a grey Ukrainian yard dog with floppy ears and a bandana ------
@@ -344,7 +397,7 @@ fn dog_head(pen: &mut Pen, ts: Transform, pose: &Pose) {
         (0.0, 0.0),
         (78.0, 68.0),
     );
-    pen.glow(ts, (-20.0, -36.0), (24.0, 8.0), 0xFFFFFF, 0.22);
+    head_light(pen, ts, (64.0, 56.0));
     // A darker patch around one eye.
     pen.glow(ts, (27.0, -8.0), (20.0, 18.0), dark, 0.55);
     // Muzzle and nose.
@@ -398,7 +451,7 @@ fn dog_head(pen: &mut Pen, ts: Transform, pose: &Pose) {
     let e = eyes_of(pose);
     for sx in [-1.0f32, 1.0] {
         let ets = scale_at(ts, 1.0 + 0.3 * pose.surprise, sx * 27.0, -8.0);
-        dot_eye(pen, ets, sx * 27.0, -8.0, e, 7.5, 9.0, fur);
+        dot_eye(pen, ets, sx * 27.0, -8.0, e, 9.0, 11.0, fur);
     }
     draw_brows(pen, ts, pose, (27.0, -23.0), 0x3F3A36, 2.8);
     // Floppy ears hang over the sides of the head.
@@ -451,6 +504,7 @@ fn panda_head(pen: &mut Pen, ts: Transform, pose: &Pose) {
 
     let head = ellipse(0.0, 2.0, 70.0, 57.0);
     pen.shape_vol(&head, ts, white, ol, 2.6, (0.0, 0.0), (84.0, 70.0));
+    head_light(pen, ts, (70.0, 57.0));
     // Droopy black eye patches.
     let e = eyes_of(pose);
     for sx in [-1.0f32, 1.0] {
@@ -515,7 +569,7 @@ fn dot_eye_on_dark(pen: &mut Pen, ts: Transform, cx: f32, cy: f32, e: Eyes) {
         );
         return;
     }
-    dot_eye(pen, ts, cx, cy, e, 7.0, 8.2, 0x2E2E34);
+    dot_eye(pen, ts, cx, cy, e, 8.0, 9.6, 0x2E2E34);
 }
 
 // --- Sonia, a duckling with a cornflower ----------------------------------
@@ -539,12 +593,12 @@ fn duck_head(pen: &mut Pen, ts: Transform, pose: &Pose) {
     }
     let head = ellipse(0.0, 0.0, 64.0, 58.0);
     pen.shape_vol(&head, ts, fur, ol, 2.6, (0.0, 0.0), (78.0, 70.0));
-    pen.glow(ts, (-20.0, -36.0), (24.0, 8.0), 0xFFFFFF, 0.3);
+    head_light(pen, ts, (64.0, 58.0));
     blush(pen, ts, 44.0, 16.0, pose, 0xFF8A5A);
     let e = eyes_of(pose);
     for sx in [-1.0f32, 1.0] {
         let ets = scale_at(ts, 1.0 + 0.3 * pose.surprise, sx * 27.0, -10.0);
-        dot_eye(pen, ets, sx * 27.0, -10.0, e, 7.2, 8.8, fur);
+        dot_eye(pen, ets, sx * 27.0, -10.0, e, 8.8, 10.8, fur);
     }
     draw_brows(pen, ts, pose, (27.0, -25.0), 0x8A5A10, 2.6);
 
@@ -619,7 +673,7 @@ fn pig_head(pen: &mut Pen, ts: Transform, pose: &Pose) {
     }
     let head = ellipse(0.0, 2.0, 68.0, 56.0);
     pen.shape_vol(&head, ts, fur, ol, 2.6, (0.0, 0.0), (82.0, 68.0));
-    pen.glow(ts, (-20.0, -34.0), (24.0, 8.0), 0xFFFFFF, 0.3);
+    head_light(pen, ts, (68.0, 56.0));
     blush(pen, ts, 46.0, 18.0, pose, 0xF0506A);
 
     // Flower wreath across the top of the head.
@@ -655,7 +709,7 @@ fn pig_head(pen: &mut Pen, ts: Transform, pose: &Pose) {
     let e = eyes_of(pose);
     for sx in [-1.0f32, 1.0] {
         let ets = scale_at(ts, 1.0 + 0.3 * pose.surprise, sx * 28.0, -10.0);
-        dot_eye(pen, ets, sx * 28.0, -10.0, e, 7.0, 8.4, fur);
+        dot_eye(pen, ets, sx * 28.0, -10.0, e, 8.6, 10.4, fur);
     }
     draw_brows(pen, ts, pose, (28.0, -25.0), 0x8E3F52, 2.6);
     // The snout.
