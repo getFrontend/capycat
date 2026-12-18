@@ -3,12 +3,15 @@ name: build
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 jobs:
   windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -21,3 +24,16 @@ jobs:
         with:
           name: capycat-windows-x64
           path: target/release/capycat.exe
+      - name: Package
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg/CapyCat | Out-Null
+          Copy-Item target/release/capycat.exe pkg/CapyCat/CapyCat.exe
+          Copy-Item dist/*.txt pkg/CapyCat/
+          Compress-Archive -Path pkg/CapyCat -DestinationPath CapyCat.zip
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" CapyCat.zip --title "CapyCat ${{ github.ref_name }}" --notes "Built on GitHub Actions (windows-latest, MSVC). Unzip and run CapyCat.exe."
