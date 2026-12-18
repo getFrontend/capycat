@@ -1,6 +1,6 @@
 [package]
 name = "capycat"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 description = "CapyCat: a tiny Ukrainian desktop typing pet (capybara and ginger kitten) written in Rust"
 license = "MIT"
@@ -50,3 +50,12 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-quartz-core = "0.3"
+block2 = "0.6"

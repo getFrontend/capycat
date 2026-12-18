@@ -15,8 +15,6 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -25,21 +23,113 @@ jobs:
         run: cargo test --all-targets
       - name: Build release
         run: cargo build --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: capycat-windows-x64
-          path: target/release/capycat.exe
       - name: Package
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force pkg/CapyCat | Out-Null
           Copy-Item target/release/capycat.exe pkg/CapyCat/CapyCat.exe
           Copy-Item dist/*.txt pkg/CapyCat/
           Compress-Archive -Path pkg/CapyCat -DestinationPath CapyCat.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capycat-windows
+          path: CapyCat.zip
+
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --all-targets 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+        shell: bash
+      - name: Build universal binary
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "10.15"
+        run: |
+          set -o pipefail
+          for t in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --release --target "$t" 2>&1 | tee -a build.log
+          done
+          mkdir -p pkg
+          lipo -create -output pkg/capycat \
+            target/aarch64-apple-darwin/release/capycat \
+            target/x86_64-apple-darwin/release/capycat
+          lipo -info pkg/capycat
+      - name: Bundle CapyCat.app
+        shell: bash
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p pkg/CapyCat
+          sh macos/bundle.sh pkg/capycat "$VERSION" pkg/CapyCat
+          cp dist/macos/*.txt pkg/CapyCat/
+          ditto -c -k --keepParent pkg/CapyCat CapyCat-macOS.zip
+          ls -la CapyCat-macOS.zip
+      - name: Smoke test (launch for a few seconds)
+        shell: bash
+        run: |
+          ./pkg/CapyCat/CapyCat.app/Contents/MacOS/CapyCat > run.log 2>&1 &
+          PID=$!
+          sleep 8
+          screencapture -x screen.png || true
+          if kill -0 "$PID" 2>/dev/null; then
+            echo "CapyCat is running"
+            kill "$PID"
+          else
+            echo "::error title=CapyCat exited early::$(tr '\n' ' ' < run.log | cut -c1-900)"
+            exit 1
+          fi
+      - name: Report errors as annotations
+        if: failure()
+        shell: bash
+        run: |
+          for f in test.log build.log run.log; do
+            [ -f "$f" ] || continue
+            grep -E "^(error|warning: unused)|panicked|FAILED|failed" "$f" | head -20 | while IFS= read -r line; do
+              echo "::error title=$f::$line"
+            done
+          done
+      - name: Publish preview screenshot
+        if: github.event_name != 'pull_request' && hashFiles('screen.png') != ''
+        continue-on-error: true
+        shell: bash
+        run: |
+          sips -Z 1600 screen.png --out preview-mac.png >/dev/null
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan ci-preview
+          git rm -rfq --cached .
+          git add -f preview-mac.png
+          git commit -qm "CI: macOS screenshot of ${GITHUB_SHA::7}"
+          git push -fq origin ci-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capycat-macos
+          path: CapyCat-macOS.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release || github.ref_name }}
-        run: gh release create "$env:TAG" CapyCat.zip --target "${{ github.sha }}" --title "CapyCat $env:TAG" --notes "Built on GitHub Actions (windows-latest, MSVC). Unzip and run CapyCat.exe."
+        run: |
+          gh release create "$TAG" out/CapyCat.zip out/CapyCat-macOS.zip \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "CapyCat $TAG" \
+            --notes "Windows: CapyCat.zip (unzip and run CapyCat.exe). macOS: CapyCat-macOS.zip (universal, Apple Silicon + Intel; see README for the first launch and the Input Monitoring permission). Built on GitHub Actions."

@@ -38,6 +38,14 @@ pub const MENU_STATS: &str = "Статистика…";
 pub const MENU_ABOUT: &str = "Про CapyCat…";
 pub const MENU_QUIT: &str = "Вийти";
 
+pub const MENU_AUTOSTART_MAC: &str = "Запускати під час входу в macOS";
+pub const MENU_PERMISSION: &str = "Дозволити доступ до клавіатури…";
+pub const BUTTON_OK: &str = "Гаразд";
+pub const BUTTON_GITHUB: &str = "Відкрити GitHub";
+/// Bubble shown on macOS until Input Monitoring is allowed.
+pub const NEED_PERMISSION: &str =
+    "Дозволь «Моніторинг введення» в Налаштуваннях — і я друкуватиму з тобою!";
+
 pub const ABOUT_TITLE: &str = "Про CapyCat";
 pub const REPO_URL: &str = "https://github.com/getFrontend/capycat";
 

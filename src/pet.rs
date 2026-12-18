@@ -639,6 +639,11 @@ impl Pet {
         self.total_keys
     }
 
+    /// Shows a message from the shell (for instance a permission hint).
+    pub fn notice(&mut self, text: &str, secs: f32) {
+        self.say(text.to_string(), secs);
+    }
+
     pub fn bubble(&self) -> Option<&str> {
         self.bubble.as_ref().map(|b| b.text.as_str())
     }
