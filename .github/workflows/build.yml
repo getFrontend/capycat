@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Version tag to publish as a release, e.g. v0.2.0 (empty: build only)"
+        required: false
+        default: ""
 
 jobs:
   windows:
@@ -25,7 +30,7 @@ jobs:
           name: capycat-windows-x64
           path: target/release/capycat.exe
       - name: Package
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force pkg/CapyCat | Out-Null
@@ -33,7 +38,8 @@ jobs:
           Copy-Item dist/*.txt pkg/CapyCat/
           Compress-Archive -Path pkg/CapyCat -DestinationPath CapyCat.zip
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" CapyCat.zip --title "CapyCat ${{ github.ref_name }}" --notes "Built on GitHub Actions (windows-latest, MSVC). Unzip and run CapyCat.exe."
+          TAG: ${{ inputs.release || github.ref_name }}
+        run: gh release create "$env:TAG" CapyCat.zip --target "${{ github.sha }}" --title "CapyCat $env:TAG" --notes "Built on GitHub Actions (windows-latest, MSVC). Unzip and run CapyCat.exe."
