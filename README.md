@@ -1,0 +1,101 @@
+# CapyCat 🐾
+
+**Українською** · [English below](#english)
+
+Крихітний повністю український десктопний друкарський улюбленець для Windows 10/11. На краю екрана сидять **капібара Капі** (з мандаринкою на голові) та **рудий котик Мурко**. Вони б'ють лапками по клавіатурі, коли ви друкуєте, стежать очима за курсором, дрімають, коли ви відійшли, і підбадьорюють українською у бульбашках.
+
+![CapyCat](docs/preview.png)
+
+Ідея та принцип роботи навіяні відкритим проєктом [KuroCat](https://github.com/qianyiai/KuroCat) (MIT). CapyCat написаний з нуля: власний код, власна графіка, інша архітектура.
+
+## Можливості
+
+- Прозоре вікно поверх усіх вікон: клікати можна лише по самій тваринці, усе навколо «наскрізне».
+- Реакція на клавіші: ліва лапа б'є по лівій половині клавіатури, права по правій, клавіші підсвічуються.
+- Очі стежать за курсором, а під час друку дивляться на клавіатуру.
+- Дрімає через 2 хвилини без активності, прокидається від першої ж клавіші.
+- Репліки у бульбашках українською (з правильними відмінками: 1 клавішу, 2 клавіші, 5 клавіш), нагадування про перерву.
+- Лівою кнопкою можна погладити й перетягнути, правою відкривається меню. Є іконка в треї.
+- Розміри: малий, середній, великий; підтримка різного DPI та кількох моніторів.
+- Автозапуск разом із Windows, пауза «не слухати клавіатуру», автоматичне приховування в повноекранних іграх і презентаціях.
+
+## Приватність
+
+CapyCat реагує на **факт натискання** клавіші, а не на символи. Програма не записує, не зберігає і не надсилає нічого з того, що ви друкуєте, і не має мережевого коду. Для цього використовується Windows Raw Input, а не хук. Налаштування (розмір, позиція, вибір тваринки) лежать у `%APPDATA%\CapyCat\config.ini`.
+
+## Збірка
+
+Потрібен [Rust](https://rustup.rs) (stable).
+
+```powershell
+cargo run --release          # запустити
+cargo test                   # тести ядра, малювання, локалізації
+cargo run --example preview  # PNG-прев'ю поз без Windows (папка preview/)
+```
+
+Готовий `.exe` збирає GitHub Actions (`.github/workflows/build.yml`), без зовнішніх залежностей: розмір близько 0,7 МБ.
+
+## Як це влаштовано
+
+| Модуль | Призначення |
+| --- | --- |
+| `src/pet.rs` | «Мозок»: стан-машина, пози, таймери. Не залежить від ОС і повністю покритий тестами |
+| `src/art.rs` | Уся графіка малюється векторними контурами через `tiny-skia`. Жодних спрайтів чи зображень |
+| `src/i18n.rs` | Український текст і правила множини |
+| `src/config.rs` | Невеликий файл налаштувань `ключ=значення` |
+| `src/win/` | Оболонка Windows: прозоре вікно (`UpdateLayeredWindow`), Raw Input, трей, меню |
+
+Чому так швидко: без WebView і без GPU; кадри малюються лише під час анімації (60 к/с), у спокої таймер тікає 12 разів на секунду і перемальовує тільки тоді, коли щось справді змінилось. Усе працює в одному потоці.
+
+## Дорожня карта
+
+- Виявлення полів пароля через UI Automation (котик закриває очі).
+- Звуки, окреме вікно налаштувань, нові тваринки та аксесуари (вишиванка, віночок).
+- Автооновлення та підписаний інсталятор.
+
+## Ліцензія
+
+MIT, див. [LICENSE](LICENSE).
+
+---
+
+## English
+
+A tiny, fully Ukrainian desktop typing pet for Windows 10/11. A **capybara (Capi)** wearing a tangerine and a **ginger kitten (Murko)** sit on your screen, tap the keys when you type, follow your cursor with their eyes, doze off when you are away and cheer you on in Ukrainian speech bubbles.
+
+The idea is inspired by the open-source [KuroCat](https://github.com/qianyiai/KuroCat) (MIT). CapyCat is written from scratch: its own code, its own artwork, a different architecture.
+
+### Features
+
+- Transparent always-on-top window; only the animal itself is clickable, everything around it is click-through.
+- Keystroke reactions: the left paw hits the left half of the keyboard, the right paw the right half, keys light up.
+- Eyes follow the cursor, and look at the keyboard while you type.
+- Falls asleep after 2 minutes of inactivity, wakes up on the first key.
+- Ukrainian speech bubbles with correct plural forms, break reminders.
+- Left-click to pet or drag, right-click for the menu. System tray icon.
+- Three sizes, per-monitor DPI, multi-monitor aware.
+- Start with Windows, a "pause listening" switch, auto-hide during full-screen games and presentations.
+
+### Privacy
+
+CapyCat reacts to the **fact that a key was pressed**, not to characters. Nothing you type is recorded, stored or sent anywhere, and there is no networking code. Input comes from Windows Raw Input, not from a keyboard hook. Settings live in `%APPDATA%\CapyCat\config.ini`.
+
+### Build
+
+Requires [Rust](https://rustup.rs) (stable).
+
+```powershell
+cargo run --release          # run
+cargo test                   # core, drawing and localization tests
+cargo run --example preview  # render PNG previews of the poses on any OS
+```
+
+CI builds a single self-contained `capycat.exe` of roughly 0.7 MB (`.github/workflows/build.yml`).
+
+### Architecture
+
+`pet.rs` is an OS-independent brain (state machine, poses, timers). `art.rs` draws everything as vector paths with `tiny-skia`, so there are no sprite sheets. `win/` is a thin Windows shell: a per-pixel-alpha layered window, Raw Input, tray and menu. No WebView, no GPU, one thread; frames are drawn only while something animates.
+
+### License
+
+MIT, see [LICENSE](LICENSE).
