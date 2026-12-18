@@ -9,6 +9,7 @@
 //!
 //! All state lives on the UI thread, so there are no locks and no extra threads.
 
+mod privacy;
 mod render;
 
 use std::cell::RefCell;
@@ -23,9 +24,12 @@ use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::System::SystemInformation::GetLocalTime;
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::*;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, ReleaseCapture, SetCapture, VK_CAPITAL,
+};
 use windows_sys::Win32::UI::Input::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -34,6 +38,7 @@ use crate::art::{self, ArtOptions};
 use crate::config::Config;
 use crate::i18n;
 use crate::pet::*;
+use crate::stats::{Day, Stats};
 use render::{wide, Renderer};
 
 const PET_CLASS: &str = "CapyCatPetWindow";
@@ -42,6 +47,7 @@ const MUTEX_NAME: &str = "Local\\CapyCat.SingleInstance";
 
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_POKE: u32 = WM_APP + 2;
+const WM_PRIVACY: u32 = WM_APP + 3;
 
 const TIMER_FRAME: usize = 1;
 const TIMER_SLOW: usize = 2;
@@ -59,6 +65,8 @@ const ID_TANGERINE: usize = 1021;
 const ID_AUTOSTART: usize = 1022;
 const ID_PAUSE: usize = 1023;
 const ID_TOGGLE: usize = 1024;
+const ID_GUARD: usize = 1025;
+const ID_STATS: usize = 1031;
 const ID_ABOUT: usize = 1030;
 const ID_QUIT: usize = 1099;
 
@@ -85,6 +93,9 @@ struct App {
     tray_icon: HICON,
     tray_keys: u64,
     taskbar_created: u32,
+    epoch: Instant,
+    stats_saved_keys: u64,
+    stats_saved_at: Instant,
 }
 
 thread_local! {
@@ -190,6 +201,14 @@ pub fn run() {
         let mut pet = Pet::new(cfg.species, seed);
         // Also drops the greeting bubble when bubbles are switched off.
         pet.set_bubbles_enabled(cfg.bubbles);
+        let stats = load_stats();
+        let stats_saved_keys = stats.total_keys;
+        pet.set_stats(stats);
+        pet.set_day(today());
+        pet.set_caps(GetKeyState(VK_CAPITAL as i32) & 1 != 0);
+        let epoch = Instant::now();
+        privacy::ENABLED.store(cfg.password_guard, std::sync::atomic::Ordering::Relaxed);
+        privacy::start(ctl_hwnd, WM_PRIVACY, epoch);
 
         let (x, y) = initial_position(&cfg, renderer.width, renderer.height);
         SetWindowPos(
@@ -222,6 +241,9 @@ pub fn run() {
             tray_icon,
             tray_keys: 0,
             taskbar_created,
+            epoch,
+            stats_saved_keys,
+            stats_saved_at: Instant::now(),
         };
         APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -308,6 +330,11 @@ impl App {
                 }
                 Some(0)
             }
+            WM_PRIVACY if hwnd == self.ctl_hwnd => {
+                self.pet.set_privacy(wparam != 0);
+                self.wake_fast();
+                Some(0)
+            }
             WM_POKE if hwnd == self.pet_hwnd => {
                 self.pet.click();
                 self.wake_fast();
@@ -380,6 +407,7 @@ impl App {
             WM_ENDSESSION => {
                 if wparam != 0 {
                     self.save_config();
+                    self.save_stats();
                 }
                 Some(0)
             }
@@ -431,11 +459,23 @@ impl App {
         } else if !self.pressed[vk] {
             // Auto-repeat is ignored: only fresh presses move the paws.
             self.pressed[vk] = true;
+            let now_ms = self.epoch.elapsed().as_millis() as u64;
+            privacy::LAST_KEY_MS.store(now_ms, std::sync::atomic::Ordering::Relaxed);
+            // Inside a password field keys are dropped right here.
+            if privacy::PASSWORD_FOCUS.load(std::sync::atomic::Ordering::SeqCst) {
+                return;
+            }
             if !self.paused {
-                self.pet.key_down(vk as u32);
+                let ctrl = self.pressed[0x11] || self.pressed[0xA2] || self.pressed[0xA3];
+                self.pet.key_down(vk as u32, ctrl);
                 self.wake_fast();
             }
         }
+    }
+
+    fn update_guard(&self) {
+        let on = self.cfg.password_guard && !self.paused;
+        privacy::ENABLED.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     unsafe fn set_listening(&mut self, on: bool) {
@@ -483,12 +523,15 @@ impl App {
         let opts = ArtOptions {
             tangerine: self.cfg.tangerine,
         };
+        let pose = self.pet.pose();
+        let speed = (pose.speed > 0).then(|| i18n::speed_label(pose.speed));
         self.renderer.present(
             self.pet_hwnd,
             self.pet.species(),
-            self.pet.pose(),
+            pose,
             opts,
             self.pet.bubble(),
+            speed.as_deref(),
         );
     }
 
@@ -546,10 +589,16 @@ impl App {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
         }
-        let keys = self.pet.total_keys();
-        if keys / 25 != self.tray_keys / 25 {
+        self.pet.set_day(today());
+        let keys = self.pet.stats().today_keys;
+        if keys / 25 != self.tray_keys / 25 || keys < self.tray_keys {
             self.tray_keys = keys;
             self.tray_update_tip();
+        }
+        // Save counters at most every 30 seconds, and only if they changed.
+        let total = self.pet.stats().total_keys;
+        if total != self.stats_saved_keys && self.stats_saved_at.elapsed().as_secs() >= 30 {
+            self.save_stats();
         }
     }
 
@@ -635,8 +684,17 @@ impl App {
         }
     }
 
+    fn save_stats(&mut self) {
+        if let Some(path) = data_path("stats.ini") {
+            let _ = std::fs::write(path, self.pet.stats().serialize());
+        }
+        self.stats_saved_keys = self.pet.stats().total_keys;
+        self.stats_saved_at = Instant::now();
+    }
+
     unsafe fn shutdown(&mut self) {
         self.save_config();
+        self.save_stats();
         self.tray_remove();
         if !self.tray_icon.is_null() {
             DestroyIcon(self.tray_icon);
@@ -654,7 +712,7 @@ impl App {
         nid.uFlags = flags;
         nid.uCallbackMessage = WM_TRAY;
         nid.hIcon = self.tray_icon;
-        let tip = i18n::tooltip(self.pet.total_keys(), self.paused);
+        let tip = i18n::tooltip(self.pet.stats().today_keys, self.paused);
         for (dst, src) in nid.szTip.iter_mut().zip(tip.encode_utf16().take(127)) {
             *dst = src;
         }
@@ -738,6 +796,12 @@ impl App {
             ID_AUTOSTART,
             i18n::MENU_AUTOSTART,
         );
+        add(
+            menu,
+            flag(self.cfg.password_guard),
+            ID_GUARD,
+            i18n::MENU_GUARD,
+        );
         add(menu, flag(self.paused), ID_PAUSE, i18n::MENU_PAUSE);
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         let toggle = if self.user_visible {
@@ -746,6 +810,7 @@ impl App {
             i18n::MENU_SHOW
         };
         add(menu, MF_STRING, ID_TOGGLE, toggle);
+        add(menu, MF_STRING, ID_STATS, i18n::MENU_STATS);
         add(menu, MF_STRING, ID_ABOUT, i18n::MENU_ABOUT);
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         add(menu, MF_STRING, ID_QUIT, i18n::MENU_QUIT);
@@ -801,8 +866,28 @@ impl App {
                 self.save_config();
             }
             ID_AUTOSTART => set_autostart(!autostart_enabled()),
+            ID_GUARD => {
+                self.cfg.password_guard = !self.cfg.password_guard;
+                self.update_guard();
+                if !self.cfg.password_guard {
+                    self.pet.set_privacy(false);
+                }
+                self.save_config();
+            }
+            ID_STATS => {
+                let text = wide(&i18n::stats_text(self.pet.stats()));
+                let title = wide(i18n::STATS_TITLE);
+                MessageBoxW(
+                    self.ctl_hwnd,
+                    text.as_ptr(),
+                    title.as_ptr(),
+                    MB_OK | MB_ICONINFORMATION | MB_TOPMOST,
+                );
+                return;
+            }
             ID_PAUSE => {
                 self.paused = !self.paused;
+                self.update_guard();
                 self.set_listening(!self.paused);
                 self.pet.set_paused(self.paused);
                 self.tray_update_tip();
@@ -837,9 +922,32 @@ impl App {
 // Helpers
 // ---------------------------------------------------------------------------
 
-fn config_path() -> Option<PathBuf> {
+fn data_path(file: &str) -> Option<PathBuf> {
     let base = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(base).join("CapyCat").join("config.ini"))
+    let dir = PathBuf::from(base).join("CapyCat");
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir.join(file))
+}
+
+fn config_path() -> Option<PathBuf> {
+    data_path("config.ini")
+}
+
+fn load_stats() -> Stats {
+    data_path("stats.ini")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| Stats::parse(&t))
+        .unwrap_or_default()
+}
+
+/// Today's local date as `yyyymmdd`.
+fn today() -> Day {
+    unsafe {
+        let mut st = zeroed();
+        GetLocalTime(&mut st);
+        let st: windows_sys::Win32::Foundation::SYSTEMTIME = st;
+        st.wYear as u32 * 10000 + st.wMonth as u32 * 100 + st.wDay as u32
+    }
 }
 
 fn load_config() -> Config {

@@ -30,7 +30,14 @@ windows-sys = { version = "0.59", features = [
   "Win32_UI_Input",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
+  "Win32_System_SystemInformation",
   "Win32_UI_WindowsAndMessaging",
+] }
+# COM wrappers for UI Automation (password field detection only).
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_UI_Accessibility",
 ] }
 
 [build-dependencies]

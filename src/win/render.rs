@@ -26,6 +26,7 @@ pub struct Renderer {
     dib: HBITMAP,
     old_bitmap: HGDIOBJ,
     font: HFONT,
+    small_font: HFONT,
     old_font: HGDIOBJ,
     bits: *mut u8,
     pixmap: Pixmap,
@@ -74,6 +75,22 @@ impl Renderer {
                 (DEFAULT_PITCH | FF_DONTCARE) as u32,
                 face.as_ptr(),
             );
+            let small_font = CreateFontW(
+                -((8.5 * scale).round().max(7.0) as i32),
+                0,
+                0,
+                0,
+                FW_BOLD as i32,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as u32,
+                OUT_DEFAULT_PRECIS as u32,
+                CLIP_DEFAULT_PRECIS as u32,
+                ANTIALIASED_QUALITY as u32,
+                (DEFAULT_PITCH | FF_DONTCARE) as u32,
+                face.as_ptr(),
+            );
             let old_font = SelectObject(mem_dc, font);
             Some(Renderer {
                 width,
@@ -83,6 +100,7 @@ impl Renderer {
                 dib,
                 old_bitmap,
                 font,
+                small_font,
                 old_font,
                 bits: bits as *mut u8,
                 pixmap: Pixmap::new(width as u32, height as u32)?,
@@ -98,6 +116,7 @@ impl Renderer {
         pose: &Pose,
         opts: ArtOptions,
         bubble: Option<&str>,
+        speed: Option<&str>,
     ) {
         let s = self.scale;
         self.pixmap.fill(Color::TRANSPARENT);
@@ -187,6 +206,38 @@ impl Renderer {
             }
         }
 
+        if let Some(label) = speed {
+            // Small LCD-like readout on the keyboard's front lip (opaque).
+            let (x, y, w, h) = art::speed_text_rect();
+            let mut r = RECT {
+                left: (x * s).round() as i32,
+                top: (y * s).round() as i32,
+                right: ((x + w) * s).round() as i32,
+                bottom: ((y + h) * s).round() as i32,
+            };
+            let text: Vec<u16> = label.encode_utf16().collect();
+            unsafe {
+                let prev = SelectObject(self.mem_dc, self.small_font);
+                SetBkMode(self.mem_dc, TRANSPARENT as i32);
+                SetTextColor(self.mem_dc, 0x0098_F08E); // soft green
+                DrawTextW(
+                    self.mem_dc,
+                    text.as_ptr(),
+                    text.len() as i32,
+                    &mut r,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+                );
+                SelectObject(self.mem_dc, prev);
+                GdiFlush();
+            }
+            let dst = unsafe { std::slice::from_raw_parts_mut(self.bits, total) };
+            for py in r.top.max(0)..r.bottom.min(self.height) {
+                for px in r.left.max(0)..r.right.min(self.width) {
+                    dst[((py * self.width + px) * 4 + 3) as usize] = 255;
+                }
+            }
+        }
+
         unsafe {
             let screen = GetDC(null_mut());
             let size = SIZE {
@@ -222,6 +273,7 @@ impl Drop for Renderer {
             SelectObject(self.mem_dc, self.old_font);
             SelectObject(self.mem_dc, self.old_bitmap);
             DeleteObject(self.font);
+            DeleteObject(self.small_font);
             DeleteObject(self.dib);
             DeleteDC(self.mem_dc);
         }
