@@ -1,2 +1,7 @@
 /target
 *.png.tmp
+/promo/clips
+/promo/icon
+/promo/frames
+/promo/*.wav
+/promo/*.mp4
